@@ -1,0 +1,17 @@
+name: Feature
+description: A change in behaviour, with what done looks like.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: Acceptance criteria a test can check.
+    validations:
+      required: true
