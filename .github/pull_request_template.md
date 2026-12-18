@@ -1,14 +1,18 @@
-<!-- Write this with the `pr` skill. -->
+<!-- Fill this in with the `pr` skill (.claude/skills/pr). -->
 
 Closes #
 
-## What changes
+## Summary
 
-## Why
+<diagram, diff-sketch, or tree>
 
-## How it was tested
+## Evidence
 
-- [ ] `dotnet test` passes locally (Docker running)
-- [ ] `dotnet format --verify-no-changes` passes
-- [ ] CAMARA responses are validated against `spec/sim-swap.yaml` in tests (if SimSwapApi changed)
-- [ ] No phone numbers or secrets in logs, commits or fixtures (fake `+999…` numbers only)
+- **Before:**
+  **After:**
+
+## Merge Danger
+
+**Door:** <one-way or two-way>
+
+**Blast Radius:**
