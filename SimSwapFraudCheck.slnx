@@ -2,5 +2,10 @@
   <Folder Name="/src/">
     <Project Path="src/SimSwap.Contracts/SimSwap.Contracts.csproj" />
     <Project Path="src/SimSwap.ServiceDefaults/SimSwap.ServiceDefaults.csproj" />
+    <Project Path="src/SimSwapApi/SimSwapApi.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SimSwap.Testing/SimSwap.Testing.csproj" />
+    <Project Path="tests/SimSwapApi.Tests/SimSwapApi.Tests.csproj" />
   </Folder>
 </Solution>
