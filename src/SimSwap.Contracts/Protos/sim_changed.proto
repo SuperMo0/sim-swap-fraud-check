@@ -1,0 +1,37 @@
+syntax = "proto3";
+
+package simswap.events.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option csharp_namespace = "SimSwap.Contracts.Events.V1";
+
+// Published when a phone number is linked to a SIM it was not linked to before.
+// The record key is the MSISDN, so all changes to one number land on one
+// partition and are read in order.
+//
+// Schema evolution rule: the subject is registered with BACKWARD compatibility.
+// Add new fields with new numbers; never reuse or renumber a field.
+message SimChanged {
+  // Unique per event (UUID). Consumers drop an event id they have already seen.
+  string event_id = 1;
+  // Phone number in E.164 format with a leading +, for example +99999990001.
+  string msisdn = 2;
+  // ICCID of the SIM the number was on before. Empty when the number is new.
+  string old_sim_id = 3;
+  // ICCID of the SIM the number is on now.
+  string new_sim_id = 4;
+  // When the network made the change. Its JSON form is an RFC 3339 timestamp.
+  google.protobuf.Timestamp occurred_at = 5;
+  ChangeReason reason = 6;
+}
+
+enum ChangeReason {
+  CHANGE_REASON_UNSPECIFIED = 0;
+  // The subscriber moved the number to a new SIM (lost, damaged, upgrade or fraud).
+  CHANGE_REASON_SIM_SWAP = 1;
+  // A new subscription: the number is linked to a SIM for the first time.
+  CHANGE_REASON_ACTIVATION = 2;
+  // The number was ported in from another operator, on a new SIM.
+  CHANGE_REASON_PORT_IN = 3;
+}

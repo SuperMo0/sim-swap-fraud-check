@@ -1,0 +1,6 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SimSwap.Contracts/SimSwap.Contracts.csproj" />
+    <Project Path="src/SimSwap.ServiceDefaults/SimSwap.ServiceDefaults.csproj" />
+  </Folder>
+</Solution>
