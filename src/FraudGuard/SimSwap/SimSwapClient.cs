@@ -27,6 +27,9 @@ public sealed class SimSwapApiOptions
     public string ClientSecret { get; set; } = string.Empty;
 
     public string Scope { get; set; } = "sim-swap:check";
+
+    /// <summary>Get a token as soon as the app starts (see <see cref="TokenWarmUp"/>).</summary>
+    public bool WarmUpOnStart { get; set; }
 }
 
 /// <summary>What the operator said about a number.</summary>

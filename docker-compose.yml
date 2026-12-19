@@ -175,6 +175,7 @@ services:
       SimSwapApi__TokenEndpoint: http://keycloak:8080/realms/simswap/protocol/openid-connect/token
       SimSwapApi__ClientId: fraud-guard
       SimSwapApi__ClientSecret: local-only-fraud-guard-secret
+      SimSwapApi__WarmUpOnStart: "true" # get the operator token at start-up, not on the first sign-in
       # Demo customers; their numbers' SIM history comes from the producer's simulator.
       DemoAccounts__0__PhoneNumber: "+99999990001"
       DemoAccounts__0__DisplayName: Rana

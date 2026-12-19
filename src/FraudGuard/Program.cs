@@ -41,7 +41,7 @@ builder.Services.AddOptions<SimSwapApiOptions>().Bind(simSwapSection).ValidateDa
 var simSwapApi = simSwapSection.Get<SimSwapApiOptions>() ?? new SimSwapApiOptions();
 var resilience = simSwapSection.GetSection("Resilience").Get<ResilienceOptions>() ?? new ResilienceOptions();
 Validator.ValidateObject(resilience, new ValidationContext(resilience), validateAllProperties: true);
-var tokenClient = ClientCredentialsClientName.Parse("simswap-api");
+var tokenClient = TokenWarmUp.Client;
 
 builder.Services.AddDistributedMemoryCache();
 builder.Services.AddClientCredentialsTokenManagement()
@@ -73,6 +73,7 @@ simSwapHttp.AddResilienceHandler("simswap-api", pipeline =>
         pipeline.AddTimeout(resilience.AttemptTimeout);
     });
 simSwapHttp.AddClientCredentialsTokenHandler(tokenClient); // inside the pipeline, so each retry gets a valid token
+builder.Services.AddHostedService<TokenWarmUp>();
 
 // Sessions: an encrypted cookie (ASP.NET Core Data Protection) that names a server-side session,
 // checked on every request so a revoked session ends at once.

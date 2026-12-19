@@ -22,6 +22,7 @@ public static class BearerTokens
             .ValidateOnStart();
         builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
         builder.Services.AddSingleton<IConfigureOptions<JwtBearerOptions>, ConfigureFromAuthOptions>();
+        builder.Services.AddHostedService<SigningKeysWarmUp>();
         return builder;
     }
 
