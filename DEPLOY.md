@@ -69,7 +69,13 @@ sudo chmod 600 /swapfile
 sudo mkswap /swapfile
 sudo swapon /swapfile
 echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+echo 'vm.swappiness=10' | sudo tee /etc/sysctl.d/99-swappiness.conf
+sudo sysctl -p /etc/sysctl.d/99-swappiness.conf
 ```
+
+The low swappiness keeps the running services in memory and leaves the swap file for the
+build and start-up peaks. A service the kernel moved to swap answers its next request
+slowly.
 
 Ubuntu on AWS has no firewall of its own turned on, so the security group from step 2 is
 the only one.
