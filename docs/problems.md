@@ -41,3 +41,29 @@ its response.
 ## unknown-sim-change
 
 **404.** No SIM change has this event id.
+
+## invalid-credentials
+
+**401.** FraudGuard's `POST /api/v1/login`: the phone number or password is wrong. The
+response is the same for both, and takes the same time, so it does not tell you which
+numbers have accounts. The SIM swap check is not made.
+
+## sim-swap-detected
+
+**403.** The password was right, but the operator says this number's SIM changed in the
+last **24 hours**. Sign-in is refused because the most common cause is SIM swap fraud. The
+customer needs another way to prove who they are, such as a branch visit.
+
+## sim-swap-unverifiable
+
+**403.** The operator does not know this number, or cannot answer for it (CAMARA `404` or
+`422`). FraudGuard fails closed: no answer means no sign-in.
+
+## sim-swap-check-unavailable
+
+**503.** The operator could not be reached in time, after retries, or its circuit breaker
+is open. Sign-in fails closed. Try again after the `Retry-After` seconds.
+
+## too-many-sign-in-attempts
+
+**429.** Too many sign-in attempts from this address. Wait the `Retry-After` seconds.
