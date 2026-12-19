@@ -101,6 +101,10 @@ jobs:
     # 1650 MiB such a server leaves free, with no swap.
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        attempt: [1, 2, 3, 4, 5, 6]
     env:
       # The same files DEPLOY.md uses on a 2 GB server, with Caddy serving plain HTTP.
       COMPOSE_FILES: -f docker-compose.yml -f deploy/small/compose.small.yml -f deploy/https/compose.https.yml
