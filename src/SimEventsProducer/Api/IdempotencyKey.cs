@@ -42,14 +42,20 @@ public sealed class IdempotencyKey(NetworkDbContext db, TimeProvider clock)
             : null;
     }
 
+    /// <summary>
+    /// A fingerprint of the request: SHA-256 of its parsed, canonical JSON form,
+    /// so whitespace and property order do not make the same request look different.
+    /// </summary>
+    public static string Fingerprint<T>(T request) =>
+        Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(request, JsonSerializerOptions.Web)));
+
     public async Task<IResult> ExecuteAsync(
         string clientId,
         string key,
-        ReadOnlyMemory<byte> requestBody,
+        string requestHash,
         Func<CancellationToken, Task<StoredResponse>> handler,
         CancellationToken cancellationToken)
     {
-        var requestHash = Convert.ToHexStringLower(SHA256.HashData(requestBody.Span));
         var now = clock.GetUtcNow();
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -72,7 +78,7 @@ public sealed class IdempotencyKey(NetworkDbContext db, TimeProvider clock)
         }
         catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.LockNotAvailable)
         {
-            return Problems.IdempotencyKeyInUse();
+            return Problems.IdempotencyKeyInUse.ToResult();
         }
 
         if (claimed == 0)
@@ -81,7 +87,7 @@ public sealed class IdempotencyKey(NetworkDbContext db, TimeProvider clock)
                 .SingleAsync(r => r.ClientId == clientId && r.Key == key, cancellationToken);
             if (existing.RequestHash != requestHash)
             {
-                return Problems.IdempotencyKeyReused();
+                return Problems.IdempotencyKeyReused.ToResult();
             }
 
             return Replay(existing);
@@ -106,6 +112,9 @@ public sealed record StoredResponse(int StatusCode, string Body, Dictionary<stri
 {
     public static StoredResponse Json<T>(int statusCode, T body, Dictionary<string, string>? headers = null) =>
         new(statusCode, JsonSerializer.Serialize(body, JsonSerializerOptions.Web), headers ?? []);
+
+    public static StoredResponse Problem(Microsoft.AspNetCore.Mvc.ProblemDetails problem) =>
+        Json(problem.Status ?? StatusCodes.Status500InternalServerError, problem);
 
     public IResult ToResult(bool replayed) => new Result(this, replayed);
 

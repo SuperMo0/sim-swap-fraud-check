@@ -44,6 +44,7 @@ namespace SimEventsProducer.Data.Migrations
                     trace_context = table.Column<Dictionary<string, string>>(type: "jsonb", nullable: false),
                     created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     published_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    parked_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     attempts = table.Column<int>(type: "integer", nullable: false),
                     last_error = table.Column<string>(type: "character varying(1000)", maxLength: 1000, nullable: true)
                 },
@@ -78,10 +79,10 @@ namespace SimEventsProducer.Data.Migrations
                 unique: true);
 
             migrationBuilder.CreateIndex(
-                name: "ix_outbox_unpublished",
+                name: "ix_outbox_pending",
                 table: "outbox",
                 column: "id",
-                filter: "published_at IS NULL");
+                filter: "published_at IS NULL AND parked_at IS NULL");
         }
 
         /// <inheritdoc />

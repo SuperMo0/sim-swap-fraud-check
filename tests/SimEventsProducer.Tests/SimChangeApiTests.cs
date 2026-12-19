@@ -17,10 +17,12 @@ public sealed class SimChangeApiTests(PostgresFixture postgres, KafkaFixture kaf
     private const string Number = "+99999990001";
     private ProducerFactory _factory = null!;
     private HttpClient _client = null!;
+    private string _connectionString = null!;
 
     public async ValueTask InitializeAsync()
     {
-        _factory = new ProducerFactory(await postgres.CreateDatabaseAsync(), kafka, new FakeTimeProvider(Now));
+        _connectionString = await postgres.CreateDatabaseAsync();
+        _factory = new ProducerFactory(_connectionString, kafka, new FakeTimeProvider(Now));
         _client = _factory.CreateClientWithToken();
         using var activation = await PostAsync("""{"msisdn":"+99999990001","reason":"ACTIVATION"}""", Guid.NewGuid().ToString());
         Assert.Equal(HttpStatusCode.Created, activation.StatusCode);
@@ -92,18 +94,50 @@ public sealed class SimChangeApiTests(PostgresFixture postgres, KafkaFixture kaf
     }
 
     [Fact]
-    public async Task Concurrent_requests_with_one_key_make_one_change()
+    public async Task Concurrent_requests_with_one_key_make_one_change_and_the_others_get_its_response()
     {
         const string json = """{"msisdn":"+99999990001","reason":"SIM_SWAP"}""";
 
         var responses = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => PostAsync(json, "concurrent-key")));
 
-        Assert.All(responses, r => Assert.Contains(r.StatusCode, new[] { HttpStatusCode.Created, HttpStatusCode.Conflict }));
+        Assert.All(responses, r => Assert.Equal(HttpStatusCode.Created, r.StatusCode));
+        Assert.Single(responses, r => !r.Headers.Contains("Idempotent-Replayed"));
+        Assert.Single(responses.Select(r => r.Headers.Location).Distinct());
         Assert.Equal(2, await OutboxCountAsync());
         foreach (var response in responses)
         {
             response.Dispose();
         }
+    }
+
+    [Fact]
+    public async Task A_retry_while_the_first_request_is_still_running_is_409()
+    {
+        // Another request holds the key: its row is inserted in a transaction that has not finished.
+        await using var firstRequest = new Npgsql.NpgsqlConnection(_connectionString);
+        await firstRequest.OpenAsync(TestContext.Current.CancellationToken);
+        await using var transaction = await firstRequest.BeginTransactionAsync(TestContext.Current.CancellationToken);
+        await using (var claim = new Npgsql.NpgsqlCommand(
+            "INSERT INTO idempotency_keys VALUES ('network-console', 'busy-key', 'x', 0, '', '{}', now(), now() + interval '1 day')",
+            firstRequest, transaction))
+        {
+            await claim.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        }
+
+        using var retry = await PostAsync("""{"msisdn":"+99999990001","reason":"SIM_SWAP"}""", "busy-key");
+
+        Assert.Equal(HttpStatusCode.Conflict, retry.StatusCode);
+        Assert.EndsWith("#idempotency-key-in-use", (await BodyAsync(retry))["type"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_same_request_with_other_whitespace_or_property_order_is_a_retry()
+    {
+        using var first = await PostAsync("""{"msisdn":"+99999990001","reason":"SIM_SWAP"}""", "format-key");
+        using var retry = await PostAsync("""{ "reason" : "SIM_SWAP",  "msisdn" : "+99999990001" }""", "format-key");
+
+        Assert.Equal(HttpStatusCode.Created, retry.StatusCode);
+        Assert.Equal("true", retry.Headers.GetValues("Idempotent-Replayed").Single());
     }
 
     [Fact]
@@ -130,16 +164,29 @@ public sealed class SimChangeApiTests(PostgresFixture postgres, KafkaFixture kaf
     [Theory]
     [InlineData("""{"msisdn":"0999990001","reason":"SIM_SWAP"}""", "msisdn")]
     [InlineData("""{"msisdn":"+99999990001"}""", "reason")]
-    [InlineData("""{"msisdn":"+99999990001","reason":"STOLEN"}""", "body")]
-    [InlineData("""{"msisdn":"+99999990001","reason":"SIM_SWAP","newSimId":"89999000000000000008"}""", "newSimId")]
-    [InlineData("""{"msisdn":"+99999990001","reason":"SIM_SWAP","extra":1}""", "body")]
-    public async Task Invalid_bodies_are_400_validation_problems(string json, string field)
+    [InlineData("""{"msisdn":"+99999990001","reason":"SIM_SWAP","newSimId":"8999900010219830482"}""", "newSimId")]
+    [InlineData("""{"msisdn":"+99999990001","reason":"SIM_SWAP","newSimId":"1234"}""", "newSimId")]
+    public async Task Invalid_fields_are_400_validation_problems_naming_the_field(string json, string field)
     {
         using var response = await PostAsync(json, Guid.NewGuid().ToString());
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
-        Assert.NotNull((await BodyAsync(response))["errors"]![field]);
+        var errors = (await BodyAsync(response))["errors"]!.AsObject();
+        Assert.Contains(errors, e => string.Equals(e.Key, field, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Theory]
+    [InlineData("""{"msisdn":"+99999990001","reason":"STOLEN"}""")]
+    [InlineData("""{"msisdn":"+99999990001","reason":"SIM_SWAP","extra":1}""")]
+    [InlineData("""{"msisdn":""")]
+    public async Task Bodies_that_do_not_match_the_contract_are_400_problems(string json)
+    {
+        using var response = await PostAsync(json, Guid.NewGuid().ToString());
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(1, await OutboxCountAsync());
     }
 
     [Theory]

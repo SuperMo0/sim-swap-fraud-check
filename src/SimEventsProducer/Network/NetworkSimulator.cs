@@ -66,6 +66,7 @@ public sealed partial class NetworkSimulator(
 
         var changes = scope.ServiceProvider.GetRequiredService<SimChangeService>();
         var now = clock.GetUtcNow();
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken); // all or nothing
         for (var i = 1; i <= settings.Subscribers; i++)
         {
             var activatedDaysAgo = 30 + RandomNumberGenerator.GetInt32(900);
@@ -78,6 +79,7 @@ public sealed partial class NetworkSimulator(
             await changes.ChangeSimAsync(number, null, ChangeReason.SimSwap, now.AddHours(-hoursAgo), cancellationToken);
         }
 
+        await transaction.CommitAsync(cancellationToken);
         LogSeeded(settings.Subscribers);
     }
 

@@ -414,6 +414,7 @@
           "Confluent.Kafka": "[2.16.0, )",
           "Confluent.SchemaRegistry": "[2.16.0, )",
           "Confluent.SchemaRegistry.Serdes.Protobuf": "[2.16.0, )",
+          "Microsoft.AspNetCore.Authentication.JwtBearer": "[10.0.16, )",
           "Microsoft.Extensions.Compliance.Redaction": "[10.11.1, )",
           "Microsoft.Extensions.Http.Resilience": "[10.11.1, )",
           "Microsoft.Extensions.Telemetry": "[10.11.1, )",

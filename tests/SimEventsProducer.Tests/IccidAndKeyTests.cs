@@ -7,11 +7,12 @@ public sealed class IccidAndKeyTests
 {
     [Theory]
     [InlineData("89999000000000000007", true)] // 20 digits, Luhn-valid
-    [InlineData("8944500102198304826", true)] // 19 digits
-    [InlineData("8944500102198304827", false)] // wrong check digit
-    [InlineData("1944500102198304826", false)] // not a telecom ICCID
-    [InlineData("894450010219830", false)] // too short
-    [InlineData("89445001021983048a6", false)]
+    [InlineData("89999000102198304827", true)] // 20 digits
+    [InlineData("8999900010219830481", true)] // 19 digits
+    [InlineData("8999900010219830482", false)] // wrong check digit
+    [InlineData("1999900010219830481", false)] // not a telecom ICCID
+    [InlineData("899990001021983", false)] // too short
+    [InlineData("89999000102198304a1", false)]
     public void Iccid_validation_checks_prefix_length_and_Luhn_digit(string value, bool valid) =>
         Assert.Equal(valid, Iccid.IsValid(value));
 

@@ -13,7 +13,7 @@ using SimEventsProducer.Data;
 namespace SimEventsProducer.Data.Migrations
 {
     [DbContext(typeof(NetworkDbContext))]
-    [Migration("20261218235824_InitialCreate")]
+    [Migration("20261219002925_InitialCreate")]
     partial class InitialCreate
     {
         /// <inheritdoc />
@@ -105,6 +105,10 @@ namespace SimEventsProducer.Data.Migrations
                         .HasColumnType("character varying(1000)")
                         .HasColumnName("last_error");
 
+                    b.Property<DateTimeOffset?>("ParkedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("parked_at");
+
                     b.Property<byte[]>("Payload")
                         .IsRequired()
                         .HasColumnType("bytea")
@@ -131,8 +135,8 @@ namespace SimEventsProducer.Data.Migrations
                         .IsUnique();
 
                     b.HasIndex("Id")
-                        .HasDatabaseName("ix_outbox_unpublished")
-                        .HasFilter("published_at IS NULL");
+                        .HasDatabaseName("ix_outbox_pending")
+                        .HasFilter("published_at IS NULL AND parked_at IS NULL");
 
                     b.ToTable("outbox", (string)null);
                 });
