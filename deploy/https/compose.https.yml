@@ -1,4 +1,4 @@
-# Adds HTTPS for a public server: docker compose -f docker-compose.yml -f deploy/oracle/compose.https.yml up -d
+# Adds HTTPS for a public server, with deploy/https/Caddyfile. See DEPLOY.md.
 # SITE_ADDRESS is the server's name, for example 203-0-113-7.sslip.io for the IP 203.0.113.7.
 services:
   caddy:
@@ -10,7 +10,7 @@ services:
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS, for example 203-0-113-7.sslip.io}
     volumes:
-      - ./deploy/oracle/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./deploy/https/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
     depends_on:
       - fraud-guard
