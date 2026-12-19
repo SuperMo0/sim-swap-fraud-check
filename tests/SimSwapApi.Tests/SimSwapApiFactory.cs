@@ -47,6 +47,7 @@ public sealed class SimSwapApiFactory(
         builder.ConfigureServices(services =>
         {
             services.TrustTestTokens();
+            services.AddFakeLogging(); // behind the same redaction as the real log providers
             services.AddSingleton<TimeProvider>(clock);
             if (kafka is null)
             {
