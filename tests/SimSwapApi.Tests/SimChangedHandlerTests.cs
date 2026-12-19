@@ -1,6 +1,7 @@
 using Google.Protobuf.WellKnownTypes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 using SimSwap.Contracts.Events.V1;
 using SimSwap.ServiceDefaults.Messaging;
@@ -30,6 +31,16 @@ public sealed class SimChangedHandlerTests(PostgresFixture postgres) : IAsyncLif
         var db = scope.ServiceProvider.GetRequiredService<SimSwapDbContext>();
         return (await db.SimCards.AsNoTracking().SingleOrDefaultAsync(c => c.Msisdn == Number, TestContext.Current.CancellationToken),
             await db.ProcessedEvents.CountAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Logs_the_phone_number_masked()
+    {
+        await _factory.ApplyAsync(Number, Now.AddHours(-5));
+
+        var applied = Assert.Single(_factory.Services.GetFakeLogCollector().GetSnapshot(), r => r.Message.StartsWith("Applied SIM change", StringComparison.Ordinal));
+        Assert.Equal("+999******01", applied.GetStructuredStateValue("Msisdn"));
+        Assert.DoesNotContain(Number, applied.Message, StringComparison.Ordinal);
     }
 
     [Fact]
