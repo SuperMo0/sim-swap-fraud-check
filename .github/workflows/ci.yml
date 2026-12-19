@@ -93,3 +93,21 @@ jobs:
       - name: Stop the stack
         if: always()
         run: docker compose down --volumes
+
+  smoke-arm:
+    name: Smoke test on ARM (Docker Compose)
+    # Oracle Cloud's free VM is ARM (Ampere A1); prove the whole stack builds and runs there.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start the stack
+        run: docker compose up --build --detach --wait --wait-timeout 300
+      - name: Sign-in is blocked after a SIM swap
+        run: ./scripts/smoke-test.sh
+      - name: Service logs
+        if: failure()
+        run: docker compose logs --no-color simswap-api sim-events-producer fraud-guard keycloak
+      - name: Stop the stack
+        if: always()
+        run: docker compose down --volumes
