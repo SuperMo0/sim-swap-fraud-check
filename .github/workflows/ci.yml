@@ -118,9 +118,12 @@ jobs:
         run: ./scripts/smoke-test.sh
       - name: Nothing was killed for memory
         run: |
-          docker compose $COMPOSE_FILES -f "$LIMIT_FILE" ps --all --format '{{.Service}} {{.State}} {{.ExitCode}}'
+          for c in $(docker compose $COMPOSE_FILES -f "$LIMIT_FILE" ps --all --quiet); do
+            docker inspect --format '{{.Name}} {{.State.Status}} restarts={{.RestartCount}} oom={{.State.OOMKilled}}' "$c"
+          done
+          cat /sys/fs/cgroup/smalltest*/memory.events
+          sudo dmesg | grep -iE "oom-kill:|killed process" || echo "no OOM kills in the kernel log"
           test -z "$(docker compose $COMPOSE_FILES -f "$LIMIT_FILE" ps --all --status exited --quiet)"
-          cat /sys/fs/cgroup/smalltest*/memory.events 2>/dev/null || true
           ! grep -q "oom_kill [1-9]" /sys/fs/cgroup/smalltest*/memory.events
       - name: Service logs
         if: failure()
