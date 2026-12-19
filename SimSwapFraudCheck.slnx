@@ -1,11 +1,13 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/FraudGuard/FraudGuard.csproj" />
     <Project Path="src/SimEventsProducer/SimEventsProducer.csproj" />
     <Project Path="src/SimSwap.Contracts/SimSwap.Contracts.csproj" />
     <Project Path="src/SimSwap.ServiceDefaults/SimSwap.ServiceDefaults.csproj" />
     <Project Path="src/SimSwapApi/SimSwapApi.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/FraudGuard.Tests/FraudGuard.Tests.csproj" />
     <Project Path="tests/SimEventsProducer.Tests/SimEventsProducer.Tests.csproj" />
     <Project Path="tests/SimSwap.Testing/SimSwap.Testing.csproj" />
     <Project Path="tests/SimSwapApi.Tests/SimSwapApi.Tests.csproj" />
