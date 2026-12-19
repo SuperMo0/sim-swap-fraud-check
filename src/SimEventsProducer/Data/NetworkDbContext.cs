@@ -36,10 +36,11 @@ public sealed class NetworkDbContext(DbContextOptions<NetworkDbContext> options)
             entity.Property(e => e.TraceContext).HasColumnName("trace_context").HasColumnType("jsonb");
             entity.Property(e => e.CreatedAt).HasColumnName("created_at");
             entity.Property(e => e.PublishedAt).HasColumnName("published_at");
+            entity.Property(e => e.ParkedAt).HasColumnName("parked_at");
             entity.Property(e => e.Attempts).HasColumnName("attempts");
             entity.Property(e => e.LastError).HasColumnName("last_error").HasMaxLength(1000);
-            // The relay only ever reads unpublished rows, in id order.
-            entity.HasIndex(e => e.Id).HasFilter("published_at IS NULL").HasDatabaseName("ix_outbox_unpublished");
+            // The relay only ever reads rows still to publish, in id order.
+            entity.HasIndex(e => e.Id).HasFilter("published_at IS NULL AND parked_at IS NULL").HasDatabaseName("ix_outbox_pending");
         });
 
         modelBuilder.Entity<IdempotencyRecord>(entity =>
@@ -93,8 +94,15 @@ public sealed class OutboxMessage
 
     public DateTimeOffset? PublishedAt { get; set; }
 
+    /// <summary>
+    /// Set when the row can never be published (its payload does not serialize).
+    /// Parked rows are skipped so they cannot block the rest; an operator looks at them.
+    /// </summary>
+    public DateTimeOffset? ParkedAt { get; set; }
+
     public int Attempts { get; set; }
 
+    /// <summary>Exception type and Kafka error code of the last failed attempt; never a message text.</summary>
     public string? LastError { get; set; }
 }
 

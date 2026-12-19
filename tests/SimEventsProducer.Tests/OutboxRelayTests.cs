@@ -42,21 +42,21 @@ public sealed class OutboxRelayTests(PostgresFixture postgres, KafkaFixture kafk
         _clock.Advance(TimeSpan.FromMinutes(1));
     }
 
-    private async Task<int> RelayOnceAsync(string? bootstrapServers = null)
+    /// <summary>One relay pass with the production producer and serializer settings.</summary>
+    private async Task<OutboxRelay.PassResult> RelayOnceAsync()
     {
-        var config = new ProducerConfig
-        {
-            BootstrapServers = bootstrapServers ?? kafka.BootstrapServers,
-            EnableIdempotence = true,
-            Acks = Acks.All,
-            MessageTimeoutMs = 3000,
-        };
+        var relay = _factory.Services.GetRequiredService<OutboxRelay>();
+        using var producer = relay.CreateProducer();
+        return await relay.PublishBatchAsync(producer, relay.CreateSerializer(), TestContext.Current.CancellationToken);
+    }
+
+    private async Task<OutboxRelay.PassResult> RelayOnceToUnreachableKafkaAsync()
+    {
+        var relay = _factory.Services.GetRequiredService<OutboxRelay>();
+        var config = new SimSwap.ServiceDefaults.Messaging.KafkaOptions { BootstrapServers = "localhost:1" }.IdempotentProducerConfig("test");
+        config.MessageTimeoutMs = 2000;
         using var producer = new ProducerBuilder<string, byte[]>(config).Build();
-        var serializer = new ProtobufSerializer<SimChanged>(
-            _factory.Services.GetRequiredService<ISchemaRegistryClient>(),
-            new ProtobufSerializerConfig { AutoRegisterSchemas = true });
-        return await _factory.Services.GetRequiredService<OutboxRelay>()
-            .PublishBatchAsync(producer, serializer, TestContext.Current.CancellationToken);
+        return await relay.PublishBatchAsync(producer, relay.CreateSerializer(), TestContext.Current.CancellationToken);
     }
 
     private async Task<List<OutboxMessage>> OutboxAsync()
@@ -100,7 +100,7 @@ public sealed class OutboxRelayTests(PostgresFixture postgres, KafkaFixture kafk
         await ChangeAsync(ChangeReason.SimSwap);
         await ChangeAsync(ChangeReason.SimSwap);
 
-        Assert.Equal(3, await RelayOnceAsync());
+        Assert.Equal(new OutboxRelay.PassResult(3, false), await RelayOnceAsync());
 
         var rows = await OutboxAsync();
         Assert.All(rows, r => Assert.NotNull(r.PublishedAt));
@@ -123,12 +123,13 @@ public sealed class OutboxRelayTests(PostgresFixture postgres, KafkaFixture kafk
     {
         await ChangeAsync(ChangeReason.Activation);
 
-        Assert.Equal(0, await RelayOnceAsync(bootstrapServers: "localhost:1"));
+        Assert.Equal(new OutboxRelay.PassResult(0, true), await RelayOnceToUnreachableKafkaAsync());
 
         var row = Assert.Single(await OutboxAsync());
         Assert.Null(row.PublishedAt);
+        Assert.Null(row.ParkedAt); // Kafka being down is temporary: the row waits, nothing is parked
         Assert.Equal(1, row.Attempts);
-        Assert.NotNull(row.LastError);
+        Assert.Equal("ProduceException`2 Local_MsgTimedOut", row.LastError);
     }
 
     [Fact]
@@ -142,15 +143,53 @@ public sealed class OutboxRelayTests(PostgresFixture postgres, KafkaFixture kafk
             await takeLock.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
         }
 
-        Assert.Equal(0, await RelayOnceAsync());
+        Assert.Equal(OutboxRelay.PassResult.Idle, await RelayOnceAsync());
         Assert.Null(Assert.Single(await OutboxAsync()).PublishedAt);
     }
 
     [Fact]
-    public async Task The_event_subject_requires_backward_compatible_schemas()
+    public async Task A_row_that_cannot_be_serialized_is_parked_and_does_not_block_the_rest()
     {
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<NetworkDbContext>();
+            db.Outbox.Add(new OutboxMessage
+            {
+                EventId = Guid.NewGuid(),
+                Topic = Topics.SimChanges,
+                Key = _number,
+                Payload = [0xFF, 0xFF, 0xFF], // not a SimChanged message
+                TraceContext = [],
+                CreatedAt = _clock.GetUtcNow(),
+            });
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        await ChangeAsync(ChangeReason.Activation);
+
+        Assert.Equal(new OutboxRelay.PassResult(1, false), await RelayOnceAsync());
+        var rows = await OutboxAsync();
+        Assert.NotNull(rows[0].ParkedAt);
+        Assert.Equal("InvalidProtocolBufferException", rows[0].LastError);
+        Assert.NotNull(rows[1].PublishedAt);
+    }
+
+    [Fact]
+    public async Task The_registry_refuses_a_schema_change_old_consumers_could_not_read()
+    {
+        await ChangeAsync(ChangeReason.Activation);
+        await RelayOnceAsync(); // registers the current schema
         var registry = _factory.Services.GetRequiredService<ISchemaRegistryClient>();
+        var current = await registry.GetLatestSchemaAsync(SchemaRegistryInitializer.Subject);
+
+        // Changing a field's type breaks every reader of the old schema.
+        var broken = new Schema(
+            current.SchemaString.Replace("string msisdn = 2;", "int64 msisdn = 2;", StringComparison.Ordinal),
+            current.References,
+            SchemaType.Protobuf);
 
         Assert.Equal(Compatibility.Backward, await registry.GetCompatibilityAsync(SchemaRegistryInitializer.Subject));
+        Assert.False(await registry.IsCompatibleAsync(SchemaRegistryInitializer.Subject, broken));
+        await Assert.ThrowsAsync<SchemaRegistryException>(() => registry.RegisterSchemaAsync(SchemaRegistryInitializer.Subject, broken));
     }
 }

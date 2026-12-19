@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using SimEventsProducer.Api;
 using SimEventsProducer.Data;
@@ -7,6 +6,7 @@ using SimEventsProducer.Outbox;
 using SimSwap.Contracts;
 using SimSwap.ServiceDefaults;
 using SimSwap.ServiceDefaults.Messaging;
+using SimSwap.ServiceDefaults.Security;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -27,20 +27,22 @@ builder.Services.AddSingleton(new KafkaTopic(Topics.SimChanges));
 builder.Services.AddHostedService<SchemaRegistryInitializer>();
 builder.Services.AddOptions<OutboxOptions>().Bind(builder.Configuration.GetSection(OutboxOptions.SectionName)).ValidateDataAnnotations().ValidateOnStart();
 builder.Services.AddHostedService<OutboxRelay>();
+builder.Services.AddHostedService<Housekeeping>();
 builder.Services.AddOptions<SimulatorOptions>().Bind(builder.Configuration.GetSection(SimulatorOptions.SectionName)).ValidateDataAnnotations().ValidateOnStart();
 builder.Services.AddHostedService<NetworkSimulator>();
 
 // OAuth 2.0 bearer tokens from the authorization server; writes need the sim-events:write scope.
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
+builder.AddBearerTokens();
+builder.Services.AddAuthorizationBuilder()
+    .AddPolicy(SimChangeEndpoints.WriteScope, BearerTokens.RequireAnyScope(SimChangeEndpoints.WriteScope));
+
+// Request bodies: undeclared properties and numbers in strings are errors; attributes are validated.
+builder.Services.ConfigureHttpJsonOptions(json =>
 {
-    builder.Configuration.Bind("Auth", options);
-    options.MapInboundClaims = false;
-    options.TokenValidationParameters.ValidTypes = ["JWT", "at+jwt"];
+    json.SerializerOptions.UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow;
+    json.SerializerOptions.NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.Strict;
 });
-builder.Services.AddAuthorizationBuilder().AddPolicy(SimChangeEndpoints.WriteScope, policy => policy
-    .RequireAuthenticatedUser()
-    .RequireAssertion(context => context.User.FindAll("scope")
-        .Any(c => c.Value.Split(' ').Contains(SimChangeEndpoints.WriteScope, StringComparer.Ordinal))));
+builder.Services.AddValidation();
 
 builder.Services.AddOpenApi("v1");
 

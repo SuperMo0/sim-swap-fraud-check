@@ -12,12 +12,16 @@ public sealed class OutboxOptions
     [Range(1, 10_000)]
     public int BatchSize { get; set; } = 100;
 
+    /// <summary>Longest wait between relay passes while Kafka keeps failing (backoff doubles up to this).</summary>
+    public TimeSpan MaxBackoff { get; set; } = TimeSpan.FromSeconds(30);
+
     /// <summary>Published rows are kept this long for audit and replay, then deleted.</summary>
     public TimeSpan Retention { get; set; } = TimeSpan.FromDays(7);
 
     /// <summary>
-    /// Register the event schema at publish time. On for local runs; in
-    /// production schemas are registered by the delivery pipeline and this is off.
+    /// Register the event schema and set the subject's compatibility at startup and
+    /// publish time. On for local runs. In production the delivery pipeline registers
+    /// schemas, this is off, and publishing fails for a schema the registry does not have.
     /// </summary>
     public bool AutoRegisterSchemas { get; set; }
 }
