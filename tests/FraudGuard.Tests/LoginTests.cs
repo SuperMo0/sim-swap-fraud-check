@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Hosting;
 using SimSwap.Testing;
 
 namespace FraudGuard.Tests;
@@ -84,6 +85,22 @@ public sealed class LoginTests(PostgresFixture postgres) : IAsyncLifetime
 
         Assert.Equal(1, _factory.TokenCalls);
         Assert.Equal(3, _factory.CheckCalls);
+    }
+
+    [Fact]
+    public async Task Gets_the_operator_token_at_start_up_when_warm_up_is_on()
+    {
+        await using var warm = _factory.WithWebHostBuilder(b => b.UseSetting("SimSwapApi:WarmUpOnStart", "true"));
+        using var _ = warm.CreateClient();
+
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+        while (_factory.TokenCalls == 0 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        }
+
+        Assert.Equal(1, _factory.TokenCalls);
+        Assert.Equal(0, _factory.CheckCalls);
     }
 
     [Fact]
