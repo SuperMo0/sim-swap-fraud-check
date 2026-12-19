@@ -12,7 +12,20 @@ updates:
       confluent:
         patterns: ["Confluent.*"]
       testing:
-        patterns: ["xunit*", "Testcontainers*", "Microsoft.Testing.*", "JsonSchema.Net", "YamlDotNet"]
+        patterns: ["xunit*", "Testcontainers*", "Microsoft.Testing.*", "JsonSchema.Net", "YamlDotNet", "WireMock.*", "Humanizer"]
+    # The services run on .NET 10 (LTS). Packages that version with the runtime move to
+    # a new major only together with the runtime, in a planned upgrade, not a bot PR.
+    ignore:
+      - dependency-name: "Microsoft.AspNetCore.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.EntityFrameworkCore*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.Bcl.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Npgsql*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -21,3 +34,9 @@ updates:
     directories: ["/src/*"]
     schedule:
       interval: weekly
+    ignore:
+      # Stay on the .NET 10 images; see the NuGet note above.
+      - dependency-name: "dotnet/sdk"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "dotnet/aspnet"
+        update-types: ["version-update:semver-major"]
