@@ -15,6 +15,7 @@ Kafka. Read `README.md` for the architecture and the reasoning behind each choic
 | `src/SimEventsProducer` | Network simulator, transactional outbox, outbox relay, admin API with `Idempotency-Key`. |
 | `src/FraudGuard` | Bank login that calls SimSwapApi, and a consumer that revokes sessions on a SIM change. |
 | `tests/SimSwap.Testing` | Shared fixtures: Postgres, Kafka and Schema Registry in Testcontainers, test JWTs, CAMARA spec validator. |
+| `tests/EndToEnd.Tests` | Producer and SimSwapApi together on real Kafka: outbox to CAMARA answer, redelivery, dead-letter topic, trace across Kafka. |
 
 ## Commands
 
