@@ -2,7 +2,11 @@
 
 const text = {
   en: {
-    brand: "Demo Bank", title: "Sign in", phone: "Mobile number", password: "Password", submit: "Sign in",
+    brand: "Mo Bank", demoBadge: "Demo", title: "Sign in to online banking",
+    lead: "Use the mobile number you registered with us.", phone: "Mobile number", password: "Password", submit: "Sign in",
+    note: "Before you sign in, we check with your mobile operator that your SIM card hasn't changed recently.",
+    footer: "A demo of SIM swap fraud checks. Mo Bank is not a real bank, so don't enter real details.",
+    pageTitle: "Sign in · Mo Bank",
     demoTitle: "Demo accounts", demo1: "no recent SIM change: signs in", demo2: "SIM swapped 2 hours ago: blocked",
     demo3: "SIM swapped 10 days ago: signs in", demoPassword: "Password for all:",
     welcome: "Welcome", logout: "Sign out", language: "العربية", checking: "Checking…",
@@ -15,7 +19,11 @@ const text = {
     error: "Something went wrong. Please try again.",
   },
   ar: {
-    brand: "البنك التجريبي", title: "تسجيل الدخول", phone: "رقم الجوال", password: "كلمة المرور", submit: "دخول",
+    brand: "مو بنك", demoBadge: "تجريبي", title: "تسجيل الدخول إلى الخدمات المصرفية",
+    lead: "استخدم رقم الجوال المسجّل لدينا.", phone: "رقم الجوال", password: "كلمة المرور", submit: "دخول",
+    note: "قبل تسجيل دخولك، نتأكد من مشغّل الاتصالات أن شريحة جوالك لم تتغيّر مؤخراً.",
+    footer: "عرض تجريبي لفحص احتيال تبديل الشريحة. مو بنك ليس بنكاً حقيقياً، فلا تُدخل بيانات حقيقية.",
+    pageTitle: "تسجيل الدخول · مو بنك",
     demoTitle: "حسابات تجريبية", demo1: "لا تغيير حديث للشريحة: يدخل", demo2: "بُدّلت الشريحة قبل ساعتين: محظور",
     demo3: "بُدّلت الشريحة قبل 10 أيام: يدخل", demoPassword: "كلمة المرور للجميع:",
     welcome: "أهلاً بك", logout: "تسجيل الخروج", language: "English", checking: "جارٍ التحقق…",
@@ -39,6 +47,7 @@ function setLanguage(next) {
   for (const element of document.querySelectorAll("[data-i18n]")) {
     element.textContent = text[next][element.dataset.i18n];
   }
+  document.title = text[next].pageTitle;
   const toggle = $("language");
   toggle.textContent = text[next].language;
   toggle.lang = next === "ar" ? "en" : "ar";

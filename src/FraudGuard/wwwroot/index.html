@@ -3,46 +3,60 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Demo Bank: sign in</title>
+  <meta name="color-scheme" content="light">
+  <title>Sign in · Mo Bank</title>
   <link rel="stylesheet" href="styles.css">
   <script src="app.js" defer></script>
 </head>
 <body>
-  <main class="card">
-    <header>
-      <p class="brand" data-i18n="brand">Demo Bank</p>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <p class="brand">
+        <span class="brand-mark" aria-hidden="true">M</span>
+        <span data-i18n="brand">Mo Bank</span>
+        <span class="badge" data-i18n="demoBadge">Demo</span>
+      </p>
       <button type="button" id="language" class="link" lang="ar">العربية</button>
-    </header>
+    </div>
+  </header>
 
-    <section id="sign-in">
-      <h1 data-i18n="title">Sign in</h1>
+  <main>
+    <section id="sign-in" class="panel">
+      <h1 data-i18n="title">Sign in to online banking</h1>
+      <p class="lead" data-i18n="lead">Use the mobile number you registered with us.</p>
       <form id="login-form" novalidate>
-        <label for="phone" data-i18n="phone">Mobile number</label>
-        <input id="phone" name="phoneNumber" type="tel" inputmode="tel" autocomplete="username tel"
-               dir="ltr" placeholder="+99999990001" required pattern="^\+[1-9][0-9]{4,14}$">
-
-        <label for="password" data-i18n="password">Password</label>
-        <input id="password" name="password" type="password" autocomplete="current-password" required>
-
-        <button type="submit" id="submit" data-i18n="submit">Sign in</button>
+        <div class="field">
+          <label for="phone" data-i18n="phone">Mobile number</label>
+          <input id="phone" name="phoneNumber" type="tel" inputmode="tel" autocomplete="username tel"
+                 dir="ltr" placeholder="+99999990001" required pattern="^\+[1-9][0-9]{4,14}$">
+        </div>
+        <div class="field">
+          <label for="password" data-i18n="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required>
+        </div>
+        <div id="message" role="status" aria-live="polite"></div>
+        <button type="submit" id="submit" class="primary" data-i18n="submit">Sign in</button>
       </form>
-      <div id="message" role="status" aria-live="polite"></div>
-      <details>
-        <summary data-i18n="demoTitle">Demo accounts</summary>
-        <ul class="demo">
-          <li><code dir="ltr">+99999990001</code> <span data-i18n="demo1">no recent SIM change: signs in</span></li>
-          <li><code dir="ltr">+99999990002</code> <span data-i18n="demo2">SIM swapped 2 hours ago: blocked</span></li>
-          <li><code dir="ltr">+99999990003</code> <span data-i18n="demo3">SIM swapped 10 days ago: signs in</span></li>
-        </ul>
-        <p><span data-i18n="demoPassword">Password for all:</span> <code dir="ltr">demo-password</code></p>
-      </details>
+      <p class="note" data-i18n="note">Before you sign in, we check with your mobile operator that your SIM card hasn't changed recently.</p>
     </section>
 
-    <section id="signed-in" hidden>
+    <section id="signed-in" class="panel" hidden>
       <h1 data-i18n="welcome">Welcome</h1>
-      <p><span id="customer-name"></span> · <span id="customer-phone" dir="ltr"></span></p>
-      <button type="button" id="logout" data-i18n="logout">Sign out</button>
+      <p class="lead"><span id="customer-name"></span> · <span id="customer-phone" dir="ltr"></span></p>
+      <button type="button" id="logout" class="secondary" data-i18n="logout">Sign out</button>
     </section>
+
+    <details class="demo">
+      <summary data-i18n="demoTitle">Demo accounts</summary>
+      <ul>
+        <li><code dir="ltr">+99999990001</code> <span data-i18n="demo1">no recent SIM change: signs in</span></li>
+        <li><code dir="ltr">+99999990002</code> <span data-i18n="demo2">SIM swapped 2 hours ago: blocked</span></li>
+        <li><code dir="ltr">+99999990003</code> <span data-i18n="demo3">SIM swapped 10 days ago: signs in</span></li>
+      </ul>
+      <p><span data-i18n="demoPassword">Password for all:</span> <code dir="ltr">demo-password</code></p>
+    </details>
   </main>
+
+  <footer class="footer" data-i18n="footer">A demo of SIM swap fraud checks. Mo Bank is not a real bank, so don't enter real details.</footer>
 </body>
 </html>
