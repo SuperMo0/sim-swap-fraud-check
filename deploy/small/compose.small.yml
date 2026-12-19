@@ -1,16 +1,25 @@
 # For a server with 2 GB of memory (for example AWS t4g.small), together with a swap file.
 # DEPLOY.md shows how to turn it on. Without it, the Java services size their heaps for a
 # bigger machine (Kafka alone reserves 1 GB) and the .NET services use the server garbage collector.
+
+# Every Java program in these containers, health checks included, compiles with the
+# quick C1 compiler only and keeps a smaller code cache. That saves about 110 MB once
+# started, and avoids the C2 compiler's memory spikes while everything starts at once.
+x-small-java: &small-java -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=64m
+
 services:
   kafka:
     environment:
       KAFKA_HEAP_OPTS: -Xms128m -Xmx256m
+      JDK_JAVA_OPTIONS: *small-java
   schema-registry:
     environment:
       SCHEMA_REGISTRY_HEAP_OPTS: -Xms64m -Xmx128m
+      JDK_JAVA_OPTIONS: *small-java
   keycloak:
     environment:
       JAVA_OPTS_KC_HEAP: -Xms64m -Xmx256m
+      JDK_JAVA_OPTIONS: *small-java
   simswap-api:
     environment: &small-dotnet
       DOTNET_gcServer: "0" # workstation GC: a much smaller heap for a small API
