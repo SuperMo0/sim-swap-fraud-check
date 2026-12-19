@@ -27,7 +27,7 @@ public sealed partial class SimChangedHandler(
 
         var now = clock.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        var firstTime = await db.Database.ExecuteSqlInterpolatedAsync(
+        var firstTime = await db.Database.ExecuteSqlAsync(
             $"INSERT INTO processed_events (event_id, processed_at) VALUES ({eventId}, {now}) ON CONFLICT (event_id) DO NOTHING",
             cancellationToken);
         if (firstTime == 0)

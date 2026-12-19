@@ -144,7 +144,7 @@ public sealed class LoginTests(PostgresFixture postgres) : IAsyncLifetime
     [Fact]
     public async Task Times_out_a_slow_operator_and_fails_closed()
     {
-        _factory.OperatorAnswers(200, new { swapped = false }, delay: TimeSpan.FromSeconds(5));
+        _factory.OperatorAnswers(200, new { swapped = false }, delay: TimeSpan.FromSeconds(10));
 
         using var response = await LogInAsync();
 
