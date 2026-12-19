@@ -1,0 +1,189 @@
+# The whole system on one machine: `docker compose up --build`.
+#
+# LOCAL ONLY. Every password and client secret in this file is a throwaway value
+# for a laptop. Nothing here is fit for a shared or public environment.
+#
+#   http://localhost:5100   fraud-guard: the bank's sign-in page
+#   http://localhost:5101   simswap-api: CAMARA SIM Swap (/sim-swap/v2)
+#   http://localhost:5102   sim-events-producer: admin API (/v1/sim-changes)
+#   http://localhost:8080   Keycloak (admin / admin)
+#   http://localhost:18888  Aspire dashboard: traces, metrics and logs
+#   localhost:9094          Kafka, for tools on the host
+#   http://localhost:8081   Schema Registry
+
+name: sim-swap-fraud-check
+
+x-dotnet-service: &dotnet-service
+  restart: unless-stopped
+  environment: &dotnet-environment
+    ASPNETCORE_ENVIRONMENT: Production
+    Database__MigrateOnStartup: "true"
+    OpenApi__Enabled: "true"
+    Kafka__BootstrapServers: kafka:9092
+    Kafka__SchemaRegistryUrl: http://schema-registry:8081
+    Kafka__CreateTopics: "true"
+    Auth__Authority: http://keycloak:8080/realms/simswap
+    Auth__RequireHttpsMetadata: "false" # plain HTTP inside the compose network only
+    OTEL_EXPORTER_OTLP_ENDPOINT: http://aspire-dashboard:18889
+    OTEL_EXPORTER_OTLP_PROTOCOL: grpc
+  depends_on: &dotnet-depends-on
+    postgres:
+      condition: service_healthy
+    kafka:
+      condition: service_healthy
+    schema-registry:
+      condition: service_healthy
+    keycloak:
+      condition: service_healthy
+    aspire-dashboard:
+      condition: service_started
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_PASSWORD: local-only-postgres
+    volumes:
+      - ./deploy/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d fraudguard"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  kafka:
+    image: apache/kafka:4.1.1
+    ports:
+      - "9094:9094"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,HOST://:9094
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,HOST://localhost:9094
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,HOST:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false" # the services create their topics
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+
+  schema-registry:
+    image: confluentinc/cp-schema-registry:8.1.1
+    ports:
+      - "8081:8081"
+    environment:
+      SCHEMA_REGISTRY_HOST_NAME: schema-registry
+      SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:8081
+      SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: PLAINTEXT://kafka:9092
+    depends_on:
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8081/subjects > /dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  keycloak:
+    image: keycloak/keycloak:26.4
+    command: ["start-dev", "--import-realm"]
+    ports:
+      - "8080:8080"
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HEALTH_ENABLED: "true"
+      # Tokens say iss=http://localhost:8080/... wherever they were asked for, so a token
+      # fetched from the host works against the services, and the services reach
+      # Keycloak's back channel at keycloak:8080.
+      KC_HOSTNAME: http://localhost:8080
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+    volumes:
+      - ./deploy/keycloak:/opt/keycloak/data/import:ro
+    healthcheck:
+      # The image has no curl; bash can open the management port itself.
+      test:
+        - CMD-SHELL
+        - >-
+          exec 3<>/dev/tcp/localhost/9000
+          && printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3
+          && grep -q '"UP"' <&3
+      interval: 5s
+      timeout: 5s
+      retries: 40
+
+  aspire-dashboard:
+    image: mcr.microsoft.com/dotnet/aspire-dashboard:13.6
+    ports:
+      - "18888:18888"
+    environment:
+      Dashboard__Frontend__AuthMode: Unsecured
+      Dashboard__Otlp__AuthMode: Unsecured
+
+  simswap-api:
+    <<: *dotnet-service
+    build:
+      context: .
+      dockerfile: src/SimSwapApi/Dockerfile
+    ports:
+      - "5101:8080"
+    environment:
+      <<: *dotnet-environment
+      OTEL_SERVICE_NAME: simswap-api
+      ConnectionStrings__SimSwap: Host=postgres;Database=simswap;Username=postgres;Password=local-only-postgres
+
+  sim-events-producer:
+    <<: *dotnet-service
+    build:
+      context: .
+      dockerfile: src/SimEventsProducer/Dockerfile
+    ports:
+      - "5102:8080"
+    environment:
+      <<: *dotnet-environment
+      OTEL_SERVICE_NAME: sim-events-producer
+      ConnectionStrings__Network: Host=postgres;Database=network;Username=postgres;Password=local-only-postgres
+      Outbox__AutoRegisterSchemas: "true" # in production a pipeline registers schemas
+      Simulator__Enabled: "true"
+
+  fraud-guard:
+    <<: *dotnet-service
+    build:
+      context: .
+      dockerfile: src/FraudGuard/Dockerfile
+    ports:
+      - "5100:8080"
+    environment:
+      <<: *dotnet-environment
+      OTEL_SERVICE_NAME: fraud-guard
+      ConnectionStrings__FraudGuard: Host=postgres;Database=fraudguard;Username=postgres;Password=local-only-postgres
+      SimSwapApi__BaseUrl: http://simswap-api:8080/sim-swap/v2
+      SimSwapApi__TokenEndpoint: http://keycloak:8080/realms/simswap/protocol/openid-connect/token
+      SimSwapApi__ClientId: fraud-guard
+      SimSwapApi__ClientSecret: local-only-fraud-guard-secret
+      # Demo customers; their numbers' SIM history comes from the producer's simulator.
+      DemoAccounts__0__PhoneNumber: "+99999990001"
+      DemoAccounts__0__DisplayName: Rana
+      DemoAccounts__0__Password: demo-password
+      DemoAccounts__1__PhoneNumber: "+99999990002"
+      DemoAccounts__1__DisplayName: Omar
+      DemoAccounts__1__Password: demo-password
+      DemoAccounts__2__PhoneNumber: "+99999990003"
+      DemoAccounts__2__DisplayName: Lina
+      DemoAccounts__2__Password: demo-password
+    depends_on:
+      <<: *dotnet-depends-on
+      simswap-api:
+        condition: service_started
+
+volumes:
+  postgres-data:
