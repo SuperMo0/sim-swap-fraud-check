@@ -41,6 +41,7 @@ x-dotnet-service: &dotnet-service
 services:
   postgres:
     image: postgres:18-alpine
+    restart: unless-stopped # come back after a reboot
     environment:
       POSTGRES_PASSWORD: local-only-postgres
     volumes:
@@ -54,6 +55,7 @@ services:
 
   kafka:
     image: apache/kafka:4.1.1
+    restart: unless-stopped # come back after a reboot
     ports:
       - "9094:9094"
     environment:
@@ -78,6 +80,7 @@ services:
 
   schema-registry:
     image: confluentinc/cp-schema-registry:8.1.1
+    restart: unless-stopped # come back after a reboot
     ports:
       - "8081:8081"
     environment:
@@ -95,6 +98,7 @@ services:
 
   keycloak:
     image: keycloak/keycloak:26.4
+    restart: unless-stopped # come back after a reboot
     command: ["start-dev", "--import-realm"]
     ports:
       - "8080:8080"
@@ -123,6 +127,7 @@ services:
 
   aspire-dashboard:
     image: mcr.microsoft.com/dotnet/aspire-dashboard:13.6
+    restart: unless-stopped # come back after a reboot
     ports:
       - "18888:18888"
     environment:
