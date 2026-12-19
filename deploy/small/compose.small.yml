@@ -26,4 +26,10 @@ services:
   sim-events-producer:
     environment: *small-dotnet
   fraud-guard:
-    environment: *small-dotnet
+    environment:
+      <<: *small-dotnet
+      # The first SIM swap check after start-up runs on a cold Keycloak and simswap-api,
+      # often partly in swap: it took 5 s for the token and 12 s for the check on a
+      # t4g.small. The default 1 s per attempt and 4 s in all refused that sign-in.
+      SimSwapApi__Resilience__AttemptTimeout: "00:00:08"
+      SimSwapApi__Resilience__TotalTimeout: "00:00:20"
