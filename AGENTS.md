@@ -16,8 +16,9 @@ Kafka. Read `README.md` for the architecture and the reasoning behind each choic
 | `src/FraudGuard` | Bank login that calls SimSwapApi, and a consumer that revokes sessions on a SIM change. |
 | `tests/SimSwap.Testing` | Shared fixtures: Postgres, Kafka and Schema Registry in Testcontainers, test JWTs, CAMARA spec validator. |
 | `tests/EndToEnd.Tests` | Producer and SimSwapApi together on real Kafka: outbox to CAMARA answer, redelivery, dead-letter topic, trace across Kafka. |
-| `deploy/` | Config for `docker-compose.yml`: Postgres databases, Keycloak realm (clients and CAMARA scopes), and `oracle/` for HTTPS on a public server (see `DEPLOY.md`). |
+| `deploy/` | Config for `docker-compose.yml`: Postgres databases, Keycloak realm (clients and CAMARA scopes), `https/` for HTTPS on a public server, and `small/` for a 2 GB server (see `DEPLOY.md`). |
 | `scripts/smoke-test.sh` | Checks a running Compose stack end to end; CI runs it. |
+| `scripts/limit-memory.sh` | CI helper: caps the Compose containers at a memory limit, to prove the 2 GB setup fits. |
 
 ## Commands
 
