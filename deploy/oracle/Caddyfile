@@ -1,0 +1,4 @@
+# HTTPS in front of the bank's sign-in page. Caddy gets and renews the certificate itself.
+{$SITE_ADDRESS} {
+	reverse_proxy fraud-guard:8080
+}

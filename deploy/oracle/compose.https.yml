@@ -1,0 +1,26 @@
+# Adds HTTPS for a public server: docker compose -f docker-compose.yml -f deploy/oracle/compose.https.yml up -d
+# SITE_ADDRESS is the server's name, for example 203-0-113-7.sslip.io for the IP 203.0.113.7.
+services:
+  caddy:
+    image: caddy:2.10
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS, for example 203-0-113-7.sslip.io}
+    volumes:
+      - ./deploy/oracle/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on:
+      - fraud-guard
+
+  fraud-guard:
+    environment:
+      # Behind Caddy: take the client's address from X-Forwarded-For, so the sign-in
+      # rate limit counts each visitor, not the proxy. Only Caddy can reach the app
+      # when the firewall opens 80 and 443 alone.
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+
+volumes:
+  caddy-data:
