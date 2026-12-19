@@ -1,6 +1,70 @@
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.EntityFrameworkCore;
+using SimEventsProducer.Api;
+using SimEventsProducer.Data;
+using SimEventsProducer.Network;
+using SimEventsProducer.Outbox;
+using SimSwap.Contracts;
+using SimSwap.ServiceDefaults;
+using SimSwap.ServiceDefaults.Messaging;
+
 var builder = WebApplication.CreateBuilder(args);
+
+builder.AddServiceDefaults();
+builder.Services.AddSingleton(TimeProvider.System);
+
+var connectionString = builder.Configuration.GetConnectionString("Network")
+    ?? throw new InvalidOperationException("ConnectionStrings:Network is not set.");
+// Dictionary columns (trace context, stored headers) are jsonb through System.Text.Json.
+builder.Services.AddDbContext<NetworkDbContext>(options =>
+    options.UseNpgsql(connectionString, npgsql => npgsql.ConfigureDataSource(source => source.EnableDynamicJson())));
+builder.Services.AddHealthChecks().AddNpgSql(connectionString, name: "postgres", tags: [Extensions.ReadyTag]);
+builder.Services.AddScoped<SimChangeService>();
+builder.Services.AddScoped<IdempotencyKey>();
+
+builder.AddKafka();
+builder.Services.AddSingleton(new KafkaTopic(Topics.SimChanges));
+builder.Services.AddHostedService<SchemaRegistryInitializer>();
+builder.Services.AddOptions<OutboxOptions>().Bind(builder.Configuration.GetSection(OutboxOptions.SectionName)).ValidateDataAnnotations().ValidateOnStart();
+builder.Services.AddHostedService<OutboxRelay>();
+builder.Services.AddOptions<SimulatorOptions>().Bind(builder.Configuration.GetSection(SimulatorOptions.SectionName)).ValidateDataAnnotations().ValidateOnStart();
+builder.Services.AddHostedService<NetworkSimulator>();
+
+// OAuth 2.0 bearer tokens from the authorization server; writes need the sim-events:write scope.
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
+{
+    builder.Configuration.Bind("Auth", options);
+    options.MapInboundClaims = false;
+    options.TokenValidationParameters.ValidTypes = ["JWT", "at+jwt"];
+});
+builder.Services.AddAuthorizationBuilder().AddPolicy(SimChangeEndpoints.WriteScope, policy => policy
+    .RequireAuthenticatedUser()
+    .RequireAssertion(context => context.User.FindAll("scope")
+        .Any(c => c.Value.Split(' ').Contains(SimChangeEndpoints.WriteScope, StringComparer.Ordinal))));
+
+builder.Services.AddOpenApi("v1");
+
 var app = builder.Build();
 
-app.MapGet("/", () => "Hello World!");
+app.UseExceptionHandler();
+app.UseStatusCodePages(); // empty 401/403/404 bodies become RFC 9457 problem details
+app.UseAuthentication();
+app.UseAuthorization();
 
-app.Run();
+app.MapSimChangeApi();
+app.MapDefaultEndpoints();
+if (app.Configuration.GetValue("OpenApi:Enabled", app.Environment.IsDevelopment()))
+{
+    app.MapOpenApi("/openapi/{documentName}.json");
+}
+
+if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    await scope.ServiceProvider.GetRequiredService<NetworkDbContext>().Database.MigrateAsync();
+}
+
+await app.RunAsync();
+
+/// <summary>Entry point, visible to integration tests.</summary>
+public partial class Program;
