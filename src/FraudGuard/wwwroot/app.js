@@ -4,7 +4,7 @@ const text = {
   en: {
     brand: "Demo Bank", title: "Sign in", phone: "Mobile number", password: "Password", submit: "Sign in",
     demoTitle: "Demo accounts", demo1: "no recent SIM change: signs in", demo2: "SIM swapped 2 hours ago: blocked",
-    demo3: "SIM swapped 10 days ago: signs in", demoPassword: "Password for all: see the README.",
+    demo3: "SIM swapped 10 days ago: signs in", demoPassword: "Password for all:",
     welcome: "Welcome", logout: "Sign out", language: "العربية", checking: "Checking…",
     "invalid-credentials": "Phone number or password is wrong.",
     "sim-swap-detected": "Sign-in paused: this number's SIM changed in the last 24 hours. Call the number on your card or visit a branch to confirm it's you.",
@@ -17,7 +17,7 @@ const text = {
   ar: {
     brand: "البنك التجريبي", title: "تسجيل الدخول", phone: "رقم الجوال", password: "كلمة المرور", submit: "دخول",
     demoTitle: "حسابات تجريبية", demo1: "لا تغيير حديث للشريحة: يدخل", demo2: "بُدّلت الشريحة قبل ساعتين: محظور",
-    demo3: "بُدّلت الشريحة قبل 10 أيام: يدخل", demoPassword: "كلمة المرور للجميع: انظر ملف README.",
+    demo3: "بُدّلت الشريحة قبل 10 أيام: يدخل", demoPassword: "كلمة المرور للجميع:",
     welcome: "أهلاً بك", logout: "تسجيل الخروج", language: "English", checking: "جارٍ التحقق…",
     "invalid-credentials": "رقم الجوال أو كلمة المرور غير صحيحة.",
     "sim-swap-detected": "أوقفنا تسجيل الدخول مؤقتاً: تغيّرت شريحة هذا الرقم خلال آخر 24 ساعة. اتصل بالرقم المطبوع على بطاقتك أو زر أحد الفروع لتأكيد هويتك.",
