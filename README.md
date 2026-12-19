@@ -112,6 +112,9 @@ curl -s http://localhost:5101/sim-swap/v2/check -H "Authorization: Bearer $TOKEN
 `./scripts/smoke-test.sh` runs these steps against a running stack; CI runs it on every
 pull request.
 
+To put it online for free, see [DEPLOY.md](DEPLOY.md): one Oracle Cloud Always Free ARM
+server, with HTTPS on the sign-in page.
+
 ## Design decisions
 
 ### The API contract
