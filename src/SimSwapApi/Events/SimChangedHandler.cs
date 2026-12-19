@@ -26,7 +26,7 @@ public sealed partial class SimChangedHandler(
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
-        var firstTime = await db.Database.ExecuteSqlInterpolatedAsync(
+        var firstTime = await db.Database.ExecuteSqlAsync(
             $"INSERT INTO processed_events (event_id, processed_at) VALUES ({change.EventId}, {now}) ON CONFLICT (event_id) DO NOTHING",
             cancellationToken);
         if (firstTime == 0)
@@ -35,7 +35,7 @@ public sealed partial class SimChangedHandler(
             return; // the transaction is rolled back on dispose; nothing changed
         }
 
-        var applied = await db.Database.ExecuteSqlInterpolatedAsync(
+        var applied = await db.Database.ExecuteSqlAsync(
             $"""
             INSERT INTO sim_cards (msisdn, current_sim_id, latest_sim_change, last_event_id, updated_at)
             VALUES ({change.Msisdn}, {change.NewSimId}, {change.OccurredAt}, {change.EventId}, {now})

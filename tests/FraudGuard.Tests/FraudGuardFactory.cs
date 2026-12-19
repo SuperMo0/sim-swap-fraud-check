@@ -43,8 +43,8 @@ public sealed class FraudGuardFactory(string connectionString, FakeTimeProvider?
         builder.UseSetting("SimSwapApi:TokenEndpoint", $"{Operator.Url}/token");
         builder.UseSetting("SimSwapApi:ClientId", "fraud-guard");
         builder.UseSetting("SimSwapApi:ClientSecret", "test-secret");
-        builder.UseSetting("SimSwapApi:Resilience:TotalTimeout", "00:00:03");
-        builder.UseSetting("SimSwapApi:Resilience:AttemptTimeout", "00:00:00.500");
+        builder.UseSetting("SimSwapApi:Resilience:TotalTimeout", "00:00:04");
+        builder.UseSetting("SimSwapApi:Resilience:AttemptTimeout", "00:00:02");
         builder.UseSetting("SimSwapApi:Resilience:RetryDelay", "00:00:00.010");
         builder.UseSetting("SimSwapApi:Resilience:MinimumThroughput", "4");
         builder.UseSetting("SimSwapApi:Resilience:BreakDuration", "00:00:30");

@@ -66,7 +66,7 @@ public sealed class IdempotencyKey(NetworkDbContext db, TimeProvider clock)
         int claimed;
         try
         {
-            claimed = await db.Database.ExecuteSqlInterpolatedAsync(
+            claimed = await db.Database.ExecuteSqlAsync(
                 $$"""
                 INSERT INTO idempotency_keys (client_id, key, request_hash, status_code, response_body, response_headers, created_at, expires_at)
                 VALUES ({{clientId}}, {{key}}, {{requestHash}}, 0, '', '{}'::jsonb, {{now}}, {{now + Lifetime}})

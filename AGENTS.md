@@ -1,7 +1,7 @@
 # Agent guide
 
 A SIM swap fraud check: a bank login that blocks sign-in when the CAMARA SIM Swap
-API says the phone's SIM changed in the last 24 hours. Three .NET 10 services and
+API says the phone's SIM changed in the last 24 hours. Three .NET 11 services and
 Kafka. Read `README.md` for the architecture and the reasoning behind each choice.
 
 ## Layout
