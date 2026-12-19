@@ -1,9 +1,11 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Time.Testing;
 using SimSwap.ServiceDefaults.Messaging;
+using SimSwap.Testing;
 using WireMock.RequestBuilders;
 using WireMock.ResponseBuilders;
 using WireMock.Server;
@@ -63,25 +65,45 @@ public sealed class FraudGuardFactory(string connectionString, FakeTimeProvider?
                 services.Remove(worker);
             }
         });
-        Operator.Given(Request.Create().WithPath("/token").UsingPost())
-            .RespondWith(Response.Create().WithStatusCode(200).WithBodyAsJson(new
-            {
-                access_token = "operator-token",
-                token_type = "Bearer",
-                expires_in = 3600,
-            }));
+        TokenEndpointAnswers(200, new { access_token = "operator-token", token_type = "Bearer", expires_in = 3600 });
+
+        // Like the real API, the fake operator answers only calls with its token.
+        Operator.Given(Request.Create().WithPath("/sim-swap/v2/check").UsingPost()).AtPriority(10)
+            .RespondWith(Response.Create().WithStatusCode(401).WithBodyAsJson(
+                new { status = 401, code = "UNAUTHENTICATED", message = "Request not authenticated due to missing, invalid, or expired credentials." }));
     }
+
+    private static readonly Guid TokenMapping = Guid.NewGuid();
+    private static readonly Guid CheckMapping = Guid.NewGuid();
+
+    /// <summary>Sets the operator's OAuth 2.0 token endpoint answer.</summary>
+    public void TokenEndpointAnswers(int status, object body) =>
+        Operator.Given(Request.Create().WithPath("/token").UsingPost()).WithGuid(TokenMapping)
+            .RespondWith(Response.Create().WithStatusCode(status).WithBodyAsJson(body));
 
     /// <summary>A browser: HTTPS (so the Secure cookie is kept) with a cookie jar.</summary>
     public HttpClient CreateBrowser() =>
         CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = true });
 
+    private static readonly CamaraSpec Spec = new(Path.Combine(AppContext.BaseDirectory, "spec", "sim-swap.yaml"));
+
+    /// <summary>
+    /// Sets the operator's answer to <c>POST /check</c>. A status the spec declares must
+    /// come with a body the spec allows, so the fake operator cannot drift from CAMARA.
+    /// Other statuses (5xx from a gateway) are what an operator may send anyway.
+    /// </summary>
     public void OperatorAnswers(int status, object? body = null, TimeSpan? delay = null)
     {
         var response = Response.Create().WithStatusCode(status);
         if (body is not null)
         {
-            response = response.WithBodyAsJson(body);
+            var json = JsonSerializer.Serialize(body);
+            if (Spec.Declares("/check", status))
+            {
+                Assert.Empty(Spec.Validate("/check", status, json));
+            }
+
+            response = response.WithBody(json).WithHeader("Content-Type", "application/json");
         }
 
         if (delay is not null)
@@ -89,7 +111,8 @@ public sealed class FraudGuardFactory(string connectionString, FakeTimeProvider?
             response = response.WithDelay(delay.Value);
         }
 
-        Operator.Given(Request.Create().WithPath("/sim-swap/v2/check").UsingPost()).RespondWith(response);
+        Operator.Given(Request.Create().WithPath("/sim-swap/v2/check").UsingPost().WithHeader("Authorization", "Bearer operator-token"))
+            .WithGuid(CheckMapping).AtPriority(1).RespondWith(response);
     }
 
     public int CheckCalls => Operator.LogEntries.Count(e => e.RequestMessage?.Path == "/sim-swap/v2/check");

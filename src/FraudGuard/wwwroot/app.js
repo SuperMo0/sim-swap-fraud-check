@@ -80,7 +80,7 @@ $("login-form").addEventListener("submit", async (event) => {
       return;
     }
     const problem = await response.json().catch(() => ({}));
-    const slug = (problem.type ?? "").split("#")[1] ?? (response.status === 400 ? "invalid" : "error");
+    const slug = response.status === 400 ? "invalid" : (problem.type ?? "").split("#")[1] ?? "error";
     say(slug, response.status === 403 ? "danger" : "warning");
   } catch {
     say("error", "warning");

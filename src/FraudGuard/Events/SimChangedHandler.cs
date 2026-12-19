@@ -6,9 +6,12 @@ using SimSwap.ServiceDefaults.Redaction;
 namespace FraudGuard.Events;
 
 /// <summary>
-/// When a number moves to a new SIM, sessions opened before the change are
-/// revoked: whoever holds the number now may not be the customer. Idempotent:
-/// the event id is recorded in the same transaction.
+/// When a number moves to a new SIM, every open session of that number is
+/// revoked: whoever holds the number now may not be the customer. That includes
+/// sessions opened after the change but before this event arrived, because the
+/// sign-in check may have run before simswap-api knew about the swap. Idempotent:
+/// the event id is recorded in the same transaction, so a redelivered event does
+/// not end sessions opened since.
 /// </summary>
 public sealed partial class SimChangedHandler(
     FraudGuardDbContext db,
@@ -35,10 +38,9 @@ public sealed partial class SimChangedHandler(
         var revoked = 0;
         if (message.Reason is ChangeReason.SimSwap or ChangeReason.PortIn)
         {
-            var changedAt = message.OccurredAt.ToDateTimeOffset();
             revoked = await db.Sessions
-                .Where(s => s.PhoneNumber == message.Msisdn && s.RevokedAt == null && s.CreatedAt < changedAt)
-                .ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, now).SetProperty(x => x.RevokedReason, "sim-change"), cancellationToken);
+                .Where(s => s.PhoneNumber == message.Msisdn && s.RevokedAt == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, now).SetProperty(x => x.RevokedReason, Session.RevokedBySimChange), cancellationToken);
         }
 
         await transaction.CommitAsync(cancellationToken);

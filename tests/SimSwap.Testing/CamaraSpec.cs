@@ -34,6 +34,10 @@ public sealed class CamaraSpec
     public IReadOnlyDictionary<string, string> OperationIds =>
         _spec["paths"]!.AsObject().ToDictionary(p => p.Key, p => p.Value!["post"]!["operationId"]!.GetValue<string>());
 
+    /// <summary>Whether the spec declares a <paramref name="status"/> response for <paramref name="path"/>.</summary>
+    public bool Declares(string path, int status) =>
+        _spec["paths"]![path]?["post"]?["responses"]?[status.ToString(CultureInfo.InvariantCulture)] is not null;
+
     /// <summary>Returns the validation errors of <paramref name="body"/> for that response, or an empty list.</summary>
     public IReadOnlyList<string> Validate(string path, int status, string body)
     {
