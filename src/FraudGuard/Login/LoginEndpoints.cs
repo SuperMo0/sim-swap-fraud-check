@@ -47,8 +47,14 @@ public static class LoginEndpoints
             .Produces<SignedInCustomer>()
             .ProducesProblem(StatusCodes.Status401Unauthorized);
 
-        api.MapPost("/logout", async (HttpContext context) =>
+        api.MapPost("/logout", async (HttpContext context, LoginService logins, CancellationToken cancellationToken) =>
             {
+                // End the session on the server too, so a copy of the cookie stops working.
+                if (Guid.TryParse(context.User.FindFirstValue(SessionClaim), out var sessionId))
+                {
+                    await logins.LogoutAsync(sessionId, cancellationToken);
+                }
+
                 await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
                 return Results.NoContent();
             })

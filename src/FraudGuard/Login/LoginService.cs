@@ -40,7 +40,7 @@ public sealed partial class LoginService(
     public static readonly TimeSpan SessionLifetime = TimeSpan.FromMinutes(30);
 
     // Checked when the number is unknown, so both cases take as long.
-    private static readonly Account NoAccount = new() { PhoneNumber = "+0", DisplayName = string.Empty };
+    private static readonly Account NoAccount = new() { PhoneNumber = "+99900000000", DisplayName = string.Empty };
     private static readonly string NoAccountHash = new PasswordHasher<Account>().HashPassword(NoAccount, Guid.NewGuid().ToString());
 
     public async Task<LoginResult> LoginAsync(string phoneNumber, string password, CancellationToken cancellationToken)
@@ -66,6 +66,7 @@ public sealed partial class LoginService(
         catch (SimSwapUnavailableException e)
         {
             LogCheckFailed(phoneNumber, e);
+            await db.SaveChangesAsync(cancellationToken); // keep a rehashed password
             return new(LoginOutcome.SimSwapCheckUnavailable);
         }
 
@@ -87,6 +88,15 @@ public sealed partial class LoginService(
         db.Sessions.Add(session);
         await db.SaveChangesAsync(cancellationToken);
         return new(LoginOutcome.Allowed, account, session);
+    }
+
+    /// <summary>Ends a session on the server, so the cookie stops working everywhere.</summary>
+    public Task LogoutAsync(Guid sessionId, CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow();
+        return db.Sessions
+            .Where(s => s.Id == sessionId && s.RevokedAt == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, now).SetProperty(x => x.RevokedReason, Session.RevokedBySignOut), cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Sign-in for {PhoneNumber}: {Outcome}")]

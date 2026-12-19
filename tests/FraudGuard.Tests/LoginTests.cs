@@ -152,6 +152,47 @@ public sealed class LoginTests(PostgresFixture postgres) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Fails_closed_when_the_operator_answers_with_something_that_is_not_JSON()
+    {
+        _factory.OperatorAnswers(200);
+
+        using var response = await LogInAsync();
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal("sim-swap-check-unavailable", await ProblemTypeAsync(response));
+    }
+
+    [Fact]
+    public async Task Fails_closed_when_the_operator_refuses_our_credentials()
+    {
+        _factory.TokenEndpointAnswers(401, new { error = "invalid_client" });
+        _factory.OperatorAnswers(200, new { swapped = false });
+
+        using var response = await LogInAsync();
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal("sim-swap-check-unavailable", await ProblemTypeAsync(response));
+    }
+
+    [Fact]
+    public async Task Signing_out_ends_the_session_on_the_server()
+    {
+        _factory.OperatorAnswers(200, new { swapped = false });
+        using var login = await LogInAsync();
+        var cookie = login.Headers.GetValues("Set-Cookie").Single().Split(';')[0];
+
+        using var logout = await _browser.PostAsync("/api/v1/logout", null, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
+
+        // A copy of the cookie, as a thief would hold it, no longer works.
+        using var copy = _factory.CreateClient(new() { BaseAddress = new Uri("https://localhost"), HandleCookies = false });
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/me");
+        request.Headers.Add("Cookie", cookie);
+        using var me = await copy.SendAsync(request, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, me.StatusCode);
+    }
+
+    [Fact]
     public async Task Stops_calling_a_broken_operator_once_the_circuit_opens()
     {
         _factory.OperatorAnswers(500);

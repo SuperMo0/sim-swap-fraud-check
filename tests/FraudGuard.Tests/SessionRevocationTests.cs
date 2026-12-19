@@ -31,7 +31,8 @@ public sealed class SessionRevocationTests(PostgresFixture postgres) : IAsyncLif
         await _factory.DisposeAsync();
     }
 
-    private async Task HandleAsync(ChangeReason reason, string? eventId = null, string msisdn = FraudGuardFactory.Customer)
+    private async Task HandleAsync(
+        ChangeReason reason, string? eventId = null, string msisdn = FraudGuardFactory.Customer, TimeSpan? occurredAgo = null)
     {
         await using var scope = _factory.Services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<IMessageHandler<SimChanged>>().HandleAsync(
@@ -40,7 +41,7 @@ public sealed class SessionRevocationTests(PostgresFixture postgres) : IAsyncLif
                 EventId = eventId ?? Guid.NewGuid().ToString(),
                 Msisdn = msisdn,
                 NewSimId = "8999900010219830481",
-                OccurredAt = Timestamp.FromDateTimeOffset(_factory.Clock.GetUtcNow().AddSeconds(1)),
+                OccurredAt = Timestamp.FromDateTimeOffset(_factory.Clock.GetUtcNow() - (occurredAgo ?? TimeSpan.Zero)),
                 Reason = reason,
             },
             new MessageContext("t", 0, 0, msisdn, _factory.Clock.GetUtcNow()),
@@ -63,6 +64,23 @@ public sealed class SessionRevocationTests(PostgresFixture postgres) : IAsyncLif
         await HandleAsync(reason);
 
         Assert.Equal(HttpStatusCode.Unauthorized, await MeAsync());
+    }
+
+    [Fact]
+    public async Task A_session_opened_after_the_change_but_before_the_event_arrived_is_revoked_too()
+    {
+        // The sign-in check ran before simswap-api had heard of the swap.
+        await HandleAsync(ChangeReason.SimSwap, occurredAgo: TimeSpan.FromMinutes(5));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, await MeAsync());
+    }
+
+    [Fact]
+    public async Task An_activation_leaves_the_session_alone()
+    {
+        await HandleAsync(ChangeReason.Activation);
+
+        Assert.Equal(HttpStatusCode.OK, await MeAsync());
     }
 
     [Fact]

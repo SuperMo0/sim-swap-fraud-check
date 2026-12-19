@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Polly.CircuitBreaker;
 using Polly.Timeout;
 
@@ -79,7 +80,16 @@ public sealed class SimSwapClient(HttpClient http)
                 throw new SimSwapUnavailableException($"SIM Swap API answered HTTP {(int)response.StatusCode}");
             }
 
-            var body = await response.Content.ReadFromJsonAsync<CheckResponse>(cancellationToken);
+            CheckResponse? body;
+            try
+            {
+                body = await response.Content.ReadFromJsonAsync<CheckResponse>(cancellationToken);
+            }
+            catch (Exception e) when (e is JsonException or NotSupportedException)
+            {
+                throw new SimSwapUnavailableException($"SIM Swap API answer is not valid JSON: {e.GetType().Name}", e);
+            }
+
             return body?.Swapped switch
             {
                 true => SimSwapAnswer.Swapped,

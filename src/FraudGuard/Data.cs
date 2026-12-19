@@ -70,6 +70,12 @@ public sealed class Session
     public DateTimeOffset? RevokedAt { get; set; }
 
     public string? RevokedReason { get; set; }
+
+    /// <summary><see cref="RevokedReason"/> when the number moved to a new SIM.</summary>
+    public const string RevokedBySimChange = "sim-change";
+
+    /// <summary><see cref="RevokedReason"/> when the customer signed out.</summary>
+    public const string RevokedBySignOut = "sign-out";
 }
 
 public sealed class ProcessedEvent
