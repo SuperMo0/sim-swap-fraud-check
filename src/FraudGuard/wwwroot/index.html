@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Demo Bank: sign in</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main class="card">
+    <header>
+      <p class="brand" data-i18n="brand">Demo Bank</p>
+      <button type="button" id="language" class="link" lang="ar">العربية</button>
+    </header>
+
+    <section id="sign-in">
+      <h1 data-i18n="title">Sign in</h1>
+      <form id="login-form" novalidate>
+        <label for="phone" data-i18n="phone">Mobile number</label>
+        <input id="phone" name="phoneNumber" type="tel" inputmode="tel" autocomplete="username tel"
+               dir="ltr" placeholder="+99999990001" required pattern="^\+[1-9][0-9]{4,14}$">
+
+        <label for="password" data-i18n="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+
+        <button type="submit" id="submit" data-i18n="submit">Sign in</button>
+      </form>
+      <div id="message" role="status" aria-live="polite"></div>
+      <details>
+        <summary data-i18n="demoTitle">Demo accounts</summary>
+        <ul class="demo">
+          <li><code dir="ltr">+99999990001</code> <span data-i18n="demo1">no recent SIM change: signs in</span></li>
+          <li><code dir="ltr">+99999990002</code> <span data-i18n="demo2">SIM swapped 2 hours ago: blocked</span></li>
+          <li><code dir="ltr">+99999990003</code> <span data-i18n="demo3">SIM swapped 10 days ago: signs in</span></li>
+        </ul>
+        <p data-i18n="demoPassword">Password for all: see the README.</p>
+      </details>
+    </section>
+
+    <section id="signed-in" hidden>
+      <h1 data-i18n="welcome">Welcome</h1>
+      <p><span id="customer-name"></span> · <span id="customer-phone" dir="ltr"></span></p>
+      <button type="button" id="logout" data-i18n="logout">Sign out</button>
+    </section>
+  </main>
+</body>
+</html>
