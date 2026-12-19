@@ -213,7 +213,10 @@ dotnet format --verify-no-changes
 Tests run at the seams: HTTP through `WebApplicationFactory`, event handlers through the
 real host, all on real Postgres and Kafka in Testcontainers. fraud-guard's tests fake the
 operator over real HTTP, and every answer the fake gives for a status the spec declares
-is validated against the spec.
+is validated against the spec. `tests/EndToEnd.Tests` runs the producer and simswap-api
+together: a change made through the admin API must reach the CAMARA answer through the
+outbox and Kafka, a poison message must land on the dead-letter topic, and the consumer's
+span must continue the relay's trace.
 
 CI runs lint, build and test with coverage, CodeQL, the three container images and the
 Compose smoke test. Work goes issue → branch → pull request; see [AGENTS.md](AGENTS.md)
