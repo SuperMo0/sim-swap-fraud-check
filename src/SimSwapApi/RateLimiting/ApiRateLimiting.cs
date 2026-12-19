@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
+using SimSwap.ServiceDefaults.Security;
 using SimSwapApi.Camara;
 
 namespace SimSwapApi;
@@ -70,9 +71,7 @@ public static class ApiRateLimiting
         });
 
     internal static string PartitionKey(HttpContext context) =>
-        context.User.FindFirst("azp")?.Value
-        ?? context.User.FindFirst("client_id")?.Value
-        ?? $"ip:{context.Connection.RemoteIpAddress}";
+        context.User.ClientId() ?? $"ip:{context.Connection.RemoteIpAddress}";
 
     private sealed class ConfigureLimiter(IOptions<RateLimitingOptions> options) : IConfigureOptions<RateLimiterOptions>
     {

@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using SimSwap.Contracts.Events.V1;
 using SimSwap.ServiceDefaults;
 using SimSwap.ServiceDefaults.Messaging;
+using SimSwap.ServiceDefaults.Security;
 using SimSwapApi;
 using SimSwapApi.Camara;
 using SimSwapApi.Data;
@@ -32,16 +33,12 @@ builder.Services.AddHealthChecks().AddNpgSql(connectionString, name: "postgres",
 builder.AddKafka();
 builder.AddKafkaConsumer<SimChanged, SimChangedHandler>();
 
-// OAuth 2.0 bearer tokens (RFC 6749, RFC 6750), as JWTs (RFC 7519).
-builder.Services.AddOptions<AuthOptions>()
-    .Bind(builder.Configuration.GetSection(AuthOptions.SectionName))
-    .ValidateDataAnnotations()
-    .ValidateOnStart();
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
-builder.Services.AddSingleton<IConfigureOptions<JwtBearerOptions>, ConfigureJwtBearer>();
+// OAuth 2.0 bearer tokens; the spec accepts the operation scope or the API-wide one.
+builder.AddBearerTokens();
+builder.Services.AddSingleton<IPostConfigureOptions<JwtBearerOptions>, CamaraAuthenticationErrors>();
 builder.Services.AddAuthorizationBuilder()
-    .AddPolicy(Scopes.Check, Scopes.RequireAnyOf(Scopes.Check, Scopes.All))
-    .AddPolicy(Scopes.RetrieveDate, Scopes.RequireAnyOf(Scopes.RetrieveDate, Scopes.All));
+    .AddPolicy(Scopes.Check, BearerTokens.RequireAnyScope(Scopes.Check, Scopes.All))
+    .AddPolicy(Scopes.RetrieveDate, BearerTokens.RequireAnyScope(Scopes.RetrieveDate, Scopes.All));
 
 builder.Services.AddApiRateLimiting(builder.Configuration);
 

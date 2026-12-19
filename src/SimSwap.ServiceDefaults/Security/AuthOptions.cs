@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace SimSwapApi.Security;
+namespace SimSwap.ServiceDefaults.Security;
 
 /// <summary>JWT bearer validation settings, from the <c>Auth</c> section.</summary>
 public sealed class AuthOptions

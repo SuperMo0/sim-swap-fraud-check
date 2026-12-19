@@ -17,12 +17,21 @@ public static class TraceContextPropagation
 
     public static void Inject(Activity? activity, Headers headers)
     {
-        if (activity is null)
+        if (activity is not null)
+        {
+            Inject(activity.Context, headers);
+        }
+    }
+
+    /// <summary>Writes <paramref name="context"/>, for when no span was started (tracing off) but a parent is known.</summary>
+    public static void Inject(ActivityContext context, Headers headers)
+    {
+        if (context == default)
         {
             return;
         }
 
-        Propagator.Inject(new PropagationContext(activity.Context, Baggage.Current), headers, static (carrier, key, value) =>
+        Propagator.Inject(new PropagationContext(context, Baggage.Current), headers, static (carrier, key, value) =>
         {
             carrier.Remove(key);
             carrier.Add(key, Encoding.UTF8.GetBytes(value));
