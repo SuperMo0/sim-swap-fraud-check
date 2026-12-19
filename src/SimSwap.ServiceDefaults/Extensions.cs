@@ -54,7 +54,13 @@ public static class Extensions
         });
 
         // Values classified as phone numbers are masked before any log provider sees them.
-        builder.Logging.EnableRedaction();
+        builder.Logging.EnableRedaction(options =>
+        {
+            // On by default: it appends ":<TagName>" to the value before redacting, so that an
+            // HMAC redactor gives different output per field. A masking redactor would mask
+            // "+99999990001:Msisdn" and show the tag name's last letters instead of the number's.
+            options.ApplyDiscriminator = false;
+        });
         builder.Services.AddRedaction(redaction =>
         {
             redaction.SetRedactor<PhoneNumberMasker>(new DataClassificationSet(DataTaxonomy.PhoneNumber));
