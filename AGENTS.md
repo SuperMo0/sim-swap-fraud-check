@@ -15,6 +15,8 @@ Kafka. Read `README.md` for the architecture and the reasoning behind each choic
 | `src/SimEventsProducer` | Network simulator, transactional outbox, outbox relay, admin API with `Idempotency-Key`. |
 | `src/FraudGuard` | Bank login that calls SimSwapApi, and a consumer that revokes sessions on a SIM change. |
 | `tests/SimSwap.Testing` | Shared fixtures: Postgres, Kafka and Schema Registry in Testcontainers, test JWTs, CAMARA spec validator. |
+| `deploy/` | Local-only config for `docker-compose.yml`: Postgres databases, Keycloak realm (clients and CAMARA scopes). |
+| `scripts/smoke-test.sh` | Checks a running Compose stack end to end; CI runs it. |
 
 ## Commands
 
@@ -25,6 +27,7 @@ dotnet test                                  # needs Docker: integration tests s
 dotnet format --verify-no-changes            # what CI's lint job runs
 dotnet ef migrations add <Name> -p src/<Service> -s src/<Service> -o Data/Migrations
 docker compose up --build                    # the whole system
+./scripts/smoke-test.sh                      # against the running stack: demo sign-ins, then a new swap is blocked
 ```
 
 After changing a package version, run `dotnet restore --force-evaluate` to update the lock files.
@@ -47,7 +50,7 @@ After changing a package version, run `dotnet restore --force-evaluate` to updat
   `IMessageHandler<T>`, both on real Postgres/Kafka. Expected values come from the spec or
   worked examples, never recomputed the way the code does.
 - **No secrets in the repo.** Configuration comes from the environment; local values live
-  only in `docker-compose.yml` and are marked as local-only.
+  only in `docker-compose.yml` and `deploy/`, and are marked as local-only.
 - **Fake numbers only:** `+999…` (country code 999 is unassigned) and ICCIDs starting `89999`.
 
 ## Workflow
