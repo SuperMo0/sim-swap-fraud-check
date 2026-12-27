@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json.Nodes;
 using Google.Protobuf.WellKnownTypes;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using SimSwap.Contracts.Events.V1;
@@ -22,9 +24,19 @@ public sealed class SessionRevocationTests(SqlServerFixture sqlServer) : IAsyncL
         _factory = new FraudGuardFactory(_connectionString, new FakeTimeProvider(DateTimeOffset.UtcNow));
         _factory.OperatorAnswers(200, new { swapped = false });
         _browser = _factory.CreateBrowser();
-        using var login = await _browser.PostAsJsonAsync("/api/v1/login",
-            new { phoneNumber = FraudGuardFactory.Customer, password = FraudGuardFactory.Password }, TestContext.Current.CancellationToken);
+        using var login = await LogInAsync();
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+    }
+
+    /// <summary>Signs in while the operator's API answers "not swapped", as it does until it has heard of a swap.</summary>
+    private Task<HttpResponseMessage> LogInAsync() => _browser.PostAsJsonAsync("/api/v1/login",
+        new { phoneNumber = FraudGuardFactory.Customer, password = FraudGuardFactory.Password }, TestContext.Current.CancellationToken);
+
+    private static async Task AssertSimSwapDetectedAsync(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonObject>(TestContext.Current.CancellationToken);
+        Assert.EndsWith("#sim-swap-detected", problem!["type"]!.GetValue<string>(), StringComparison.Ordinal);
     }
 
     public async ValueTask DisposeAsync()
@@ -78,11 +90,90 @@ public sealed class SessionRevocationTests(SqlServerFixture sqlServer) : IAsyncL
     }
 
     [Fact]
-    public async Task An_activation_leaves_the_session_alone()
+    public async Task An_activation_leaves_the_session_alone_and_does_not_block_sign_in()
     {
         await HandleAsync(ChangeReason.Activation);
 
         Assert.Equal(HttpStatusCode.OK, await MeAsync());
+        using var login = await LogInAsync();
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(ChangeReason.SimSwap)]
+    [InlineData(ChangeReason.PortIn)]
+    public async Task Sign_in_is_blocked_after_the_event_even_while_the_operator_still_answers_not_swapped(ChangeReason reason)
+    {
+        await HandleAsync(reason, occurredAgo: TimeSpan.FromHours(23));
+
+        using var login = await LogInAsync();
+
+        await AssertSimSwapDetectedAsync(login);
+        Assert.Equal(HttpStatusCode.Unauthorized, await MeAsync());
+    }
+
+    [Fact]
+    public async Task An_older_event_that_arrives_late_does_not_unblock_sign_in()
+    {
+        await HandleAsync(ChangeReason.SimSwap, occurredAgo: TimeSpan.FromHours(1));
+        await HandleAsync(ChangeReason.SimSwap, occurredAgo: TimeSpan.FromHours(48));
+
+        using var login = await LogInAsync();
+
+        await AssertSimSwapDetectedAsync(login);
+    }
+
+    [Fact]
+    public async Task An_event_dated_in_the_future_blocks_sign_in_for_24_hours_and_no_longer()
+    {
+        await HandleAsync(ChangeReason.SimSwap, occurredAgo: TimeSpan.FromDays(-30));
+
+        using var now = await LogInAsync();
+        _factory.Clock.Advance(TimeSpan.FromHours(24) + TimeSpan.FromMinutes(1));
+        using var later = await LogInAsync();
+
+        await AssertSimSwapDetectedAsync(now);
+        Assert.Equal(HttpStatusCode.OK, later.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_sign_in_that_overlaps_the_event_is_blocked()
+    {
+        // The handler has recorded the change and ended the sessions, but not committed yet.
+        await using var handler = await OtherInstance.StartAsync(
+            _connectionString,
+            $"UPDATE accounts SET sim_changed_at = {_factory.Clock.GetUtcNow()} WHERE phone_number = {FraudGuardFactory.Customer}",
+            TestContext.Current.CancellationToken);
+
+        var login = LogInAsync();
+        await handler.CommitWhenBlockingAsync(login, TestContext.Current.CancellationToken);
+
+        using var response = await login;
+        await AssertSimSwapDetectedAsync(response);
+    }
+
+    [Fact]
+    public async Task An_event_that_overlaps_a_sign_in_ends_its_session()
+    {
+        // The sign-in has seen no SIM change and is about to store its session.
+        await using var signIn = await OtherInstance.StartAsync(
+            _connectionString,
+            $"DECLARE @seen datetimeoffset; SELECT @seen = sim_changed_at FROM accounts WITH (UPDLOCK) WHERE phone_number = {FraudGuardFactory.Customer}",
+            TestContext.Current.CancellationToken);
+
+        var delivery = HandleAsync(ChangeReason.SimSwap);
+        var session = Guid.NewGuid();
+        var now = _factory.Clock.GetUtcNow();
+        await signIn.CommitWhenBlockingAsync(
+            delivery,
+            $"INSERT INTO sessions VALUES ({session}, {FraudGuardFactory.Customer}, {now}, {now.AddMinutes(30)}, NULL, NULL)",
+            TestContext.Current.CancellationToken);
+        await delivery;
+
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var stored = await scope.ServiceProvider.GetRequiredService<FraudGuardDbContext>().Sessions.AsNoTracking()
+            .SingleAsync(s => s.Id == session, TestContext.Current.CancellationToken);
+        Assert.Equal(Session.RevokedBySimChange, stored.RevokedReason);
     }
 
     [Fact]
@@ -99,10 +190,9 @@ public sealed class SessionRevocationTests(SqlServerFixture sqlServer) : IAsyncL
         var eventId = Guid.NewGuid().ToString();
         await HandleAsync(ChangeReason.SimSwap, eventId);
 
-        // A new sign-in after the change, then the same event again: it must not end the new session.
-        _factory.Clock.Advance(TimeSpan.FromMinutes(1));
-        using var login = await _browser.PostAsJsonAsync("/api/v1/login",
-            new { phoneNumber = FraudGuardFactory.Customer, password = FraudGuardFactory.Password }, TestContext.Current.CancellationToken);
+        // A new sign-in once the change is old enough, then the same event again: it must not end the new session.
+        _factory.Clock.Advance(TimeSpan.FromHours(24) + TimeSpan.FromMinutes(1));
+        using var login = await LogInAsync();
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
         await HandleAsync(ChangeReason.SimSwap, eventId);
 

@@ -152,6 +152,10 @@ Those servers can't run SQL Server, so they run the last version that used Postg
   `SameSite=Strict`, per [RFC 6265bis](https://datatracker.ietf.org/doc/draft-ietf-httpbis-rfc6265bis/))
   names a session row that is checked on every request, so a SIM change or a sign-out ends
   it at once, everywhere.
+- **Two sources for a SIM swap.** simswap-api and fraud-guard hear of a swap through separate
+  Kafka consumers, so simswap-api can be behind and still answer "not swapped". fraud-guard
+  keeps the swaps it heard of on the account, and checks that under a lock in the transaction
+  that stores the session: a sign-in either sees the swap or has its session ended by it.
 - **No account enumeration.** A wrong number and a wrong password get the same `401`,
   in the same time (an unknown number is checked against a dummy hash), and the operator
   is only asked after the password is right.

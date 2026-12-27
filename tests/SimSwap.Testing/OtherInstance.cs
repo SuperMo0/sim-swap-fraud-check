@@ -23,13 +23,22 @@ public sealed class OtherInstance : IAsyncDisposable
     }
 
     /// <summary>Commits once <paramref name="work"/> is waiting for this transaction, or has finished without waiting.</summary>
-    public async Task CommitWhenBlockingAsync(Task work, CancellationToken cancellationToken)
+    public Task CommitWhenBlockingAsync(Task work, CancellationToken cancellationToken) =>
+        CommitWhenBlockingAsync(work, null, cancellationToken);
+
+    /// <summary>The same, with one more statement just before the commit.</summary>
+    public async Task CommitWhenBlockingAsync(Task work, FormattableString? lastStatement, CancellationToken cancellationToken)
     {
         while (!work.IsCompleted && await _db.Database
             .SqlQuery<int>($"SELECT COUNT(*) AS [Value] FROM sys.dm_exec_requests WHERE blocking_session_id = @@SPID")
             .SingleAsync(cancellationToken) == 0)
         {
             await Task.Delay(20, cancellationToken);
+        }
+
+        if (lastStatement is not null)
+        {
+            await _db.Database.ExecuteSqlAsync(lastStatement, cancellationToken);
         }
 
         await _db.Database.CommitTransactionAsync(cancellationToken);

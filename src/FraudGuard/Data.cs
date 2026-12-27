@@ -23,6 +23,7 @@ public sealed class FraudGuardDbContext(DbContextOptions<FraudGuardDbContext> op
             entity.Property(e => e.PhoneNumber).HasColumnName("phone_number").HasMaxLength(16);
             entity.Property(e => e.DisplayName).HasColumnName("display_name").HasMaxLength(100);
             entity.Property(e => e.PasswordHash).HasColumnName("password_hash").HasMaxLength(200);
+            entity.Property(e => e.SimChangedAt).HasColumnName("sim_changed_at");
         });
 
         modelBuilder.Entity<Session>(entity =>
@@ -57,6 +58,9 @@ public sealed class Account
 
     /// <summary>ASP.NET Core Identity's password hash (PBKDF2 with a per-password salt).</summary>
     public string PasswordHash { get; set; } = string.Empty;
+
+    /// <summary>The latest move of the number to a new SIM that an event told this service about. Null if none did.</summary>
+    public DateTimeOffset? SimChangedAt { get; set; }
 }
 
 /// <summary>A signed-in browser. Revoked when the account's SIM changes.</summary>

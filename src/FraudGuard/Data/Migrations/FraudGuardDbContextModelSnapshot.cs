@@ -16,7 +16,7 @@ partial class FraudGuardDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227104719_InitialCreate";
+    public override string LastMigrationId => "20261227160216_AccountSimChangedAt";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -46,6 +46,10 @@ partial class FraudGuardDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(200)
                     .HasColumnType("nvarchar(200)")
                     .HasColumnName("password_hash");
+
+                b.Property<DateTimeOffset?>("SimChangedAt")
+                    .HasColumnType("datetimeoffset")
+                    .HasColumnName("sim_changed_at");
 
                 b.HasKey("PhoneNumber");
 
