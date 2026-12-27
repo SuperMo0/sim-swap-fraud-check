@@ -25,14 +25,23 @@ public sealed class OtherInstance : IAsyncDisposable
     /// <summary>Commits once <paramref name="work"/> is waiting for this transaction, or has finished without waiting.</summary>
     public async Task CommitWhenBlockingAsync(Task work, CancellationToken cancellationToken)
     {
+        await WaitUntilBlockedAsync(1, work, cancellationToken);
+        await _db.Database.CommitTransactionAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Waits until this many requests to the database wait for a lock, whoever holds it, or
+    /// <paramref name="work"/> has finished without waiting.
+    /// </summary>
+    public async Task WaitUntilBlockedAsync(int requests, Task work, CancellationToken cancellationToken)
+    {
         while (!work.IsCompleted && await _db.Database
-            .SqlQuery<int>($"SELECT COUNT(*) AS [Value] FROM sys.dm_exec_requests WHERE blocking_session_id = @@SPID")
-            .SingleAsync(cancellationToken) == 0)
+            .SqlQuery<int>($"SELECT COUNT(*) AS [Value] FROM sys.dm_exec_requests WHERE blocking_session_id <> 0 AND database_id = DB_ID()")
+            .SingleAsync(cancellationToken) < requests)
         {
             await Task.Delay(20, cancellationToken);
         }
 
-        await _db.Database.CommitTransactionAsync(cancellationToken);
     }
 
     public ValueTask DisposeAsync() => _db.DisposeAsync();

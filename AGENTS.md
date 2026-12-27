@@ -13,7 +13,7 @@ Kafka. Read `README.md` for the architecture and the reasoning behind each choic
 | `src/SimSwap.ServiceDefaults` | Logging with phone masking, OpenTelemetry, health checks, Kafka consumer worker with retry and dead-letter topic. |
 | `src/SimSwapApi` | The CAMARA API. Answers from a SQL Server store built from consumed events. |
 | `src/SimEventsProducer` | Network simulator, transactional outbox, outbox relay, admin API with `Idempotency-Key`. |
-| `src/FraudGuard` | Bank login that calls SimSwapApi, and a consumer that revokes sessions on a SIM change. |
+| `src/FraudGuard` | Bank login that calls SimSwapApi, and a consumer that revokes sessions and blocks sign-in on a SIM change. |
 | `tests/SimSwap.Testing` | Shared fixtures: SQL Server, Kafka and Schema Registry in Testcontainers, test JWTs, CAMARA spec validator. |
 | `tests/EndToEnd.Tests` | Producer and SimSwapApi together on real Kafka: outbox to CAMARA answer, redelivery, dead-letter topic, trace across Kafka. |
 | `deploy/` | Config for `docker-compose.yml`: Keycloak realm (clients and CAMARA scopes), `https/` for HTTPS on a public server, and `small/` for a 2 GB server. The public servers run the last Postgres commit, not `main` (see `DEPLOY.md`). |

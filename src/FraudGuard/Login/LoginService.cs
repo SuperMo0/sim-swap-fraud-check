@@ -10,7 +10,7 @@ public enum LoginOutcome
     Allowed,
     InvalidCredentials,
 
-    /// <summary>The SIM changed inside the window: the number may be in someone else's hands.</summary>
+    /// <summary>The SIM changed inside the window, says the operator's API or an event: the number may be in someone else's hands.</summary>
     SimSwapDetected,
 
     /// <summary>The operator cannot vouch for this number, so it cannot be cleared.</summary>
@@ -76,18 +76,49 @@ public sealed partial class LoginService(
             SimSwapAnswer.Swapped => LoginOutcome.SimSwapDetected,
             _ => LoginOutcome.SimSwapUnverifiable,
         };
-        LogOutcome(phoneNumber, outcome);
-        if (outcome != LoginOutcome.Allowed)
+        if (outcome == LoginOutcome.Allowed)
         {
-            await db.SaveChangesAsync(cancellationToken);
-            return new(outcome);
+            var session = await OpenSessionAsync(phoneNumber, cancellationToken);
+            if (session is not null)
+            {
+                LogOutcome(phoneNumber, outcome);
+                return new(outcome, account, session);
+            }
+
+            outcome = LoginOutcome.SimSwapDetected;
         }
 
+        LogOutcome(phoneNumber, outcome);
+        await db.SaveChangesAsync(cancellationToken); // keep a rehashed password
+        return new(outcome);
+    }
+
+    /// <summary>
+    /// Stores a new session, or returns null when an event has already told this service about a
+    /// recent SIM change. The operator's API hears of a change through its own consumer, so it can
+    /// be behind and still answer "not swapped".
+    /// </summary>
+    private async Task<Session?> OpenSessionAsync(string phoneNumber, CancellationToken cancellationToken)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        // UPDLOCK keeps the account locked until the commit, so an event that arrives now waits and then
+        // ends this session. A plain read would not wait, and could miss a change being recorded.
+        var simChangedAt = await db.Accounts
+            .FromSql($"SELECT * FROM accounts WITH (UPDLOCK) WHERE phone_number = {phoneNumber}")
+            .Select(a => a.SimChangedAt)
+            .SingleAsync(cancellationToken);
         var now = clock.GetUtcNow();
+        if (simChangedAt is not null && now - simChangedAt <= TimeSpan.FromHours(SimSwapWindowHours))
+        {
+            return null;
+        }
+
         var session = new Session { Id = Guid.NewGuid(), PhoneNumber = phoneNumber, CreatedAt = now, ExpiresAt = now + SessionLifetime };
         db.Sessions.Add(session);
         await db.SaveChangesAsync(cancellationToken);
-        return new(LoginOutcome.Allowed, account, session);
+        await transaction.CommitAsync(cancellationToken);
+        return session;
     }
 
     /// <summary>Ends a session on the server, so the cookie stops working everywhere.</summary>

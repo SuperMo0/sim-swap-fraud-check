@@ -50,8 +50,8 @@ numbers have accounts. The SIM swap check is not made.
 
 ## sim-swap-detected
 
-**403.** The password was right, but the operator says this number's SIM changed in the
-last **24 hours**. Sign-in is refused because the most common cause is SIM swap fraud. The
+**403.** The password was right, but this number's SIM changed in the last **24 hours**,
+according to the operator's API or to a SIM change event the bank received. Sign-in is refused because the most common cause is SIM swap fraud. The
 customer needs another way to prove who they are, such as a branch visit.
 
 ## sim-swap-unverifiable

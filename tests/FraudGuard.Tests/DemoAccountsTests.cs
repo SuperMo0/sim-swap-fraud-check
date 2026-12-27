@@ -17,7 +17,7 @@ public sealed class DemoAccountsTests(SqlServerFixture sqlServer)
         await using var factory = new FraudGuardFactory(connectionString);
         _ = factory.Server; // creates the database
         await using var other = await OtherInstance.StartAsync(
-            connectionString, $"INSERT INTO accounts VALUES ({number}, 'Other', 'hash')", TestContext.Current.CancellationToken);
+            connectionString, $"INSERT INTO accounts (phone_number, display_name, password_hash) VALUES ({number}, 'Other', 'hash')", TestContext.Current.CancellationToken);
 
         var logs = new ConcurrentQueue<string>();
         await using var second = factory.WithWebHostBuilder(builder => builder
