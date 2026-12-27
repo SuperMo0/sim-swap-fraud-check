@@ -26,6 +26,16 @@ public sealed partial class SimChangedHandler(
             throw new InvalidMessageException("SimChanged is missing event_id, msisdn or occurred_at.");
         }
 
+        DateTimeOffset occurredAt;
+        try
+        {
+            occurredAt = message.OccurredAt.ToDateTimeOffset();
+        }
+        catch (InvalidOperationException)
+        {
+            throw new InvalidMessageException("occurred_at is not a valid date.");
+        }
+
         var now = clock.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         // UPDLOCK and HOLDLOCK keep the "not there yet" answer true until the commit, so two
@@ -46,7 +56,6 @@ public sealed partial class SimChangedHandler(
         if (message.Reason is ChangeReason.SimSwap or ChangeReason.PortIn)
         {
             // A date in the future must not block sign-in for longer than the window.
-            var occurredAt = message.OccurredAt.ToDateTimeOffset();
             var changedAt = occurredAt < now ? occurredAt : now;
 
             // The account first, then its sessions. A sign-in locks the account until its session is

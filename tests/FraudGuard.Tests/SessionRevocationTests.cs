@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Google.Protobuf.WellKnownTypes;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using SimSwap.Contracts.Events.V1;
@@ -139,7 +138,7 @@ public sealed class SessionRevocationTests(SqlServerFixture sqlServer) : IAsyncL
     [Fact]
     public async Task A_sign_in_that_overlaps_the_event_is_blocked()
     {
-        // The handler has recorded the change and ended the sessions, but not committed yet.
+        // The handler has recorded the change on the account, but not committed yet.
         await using var handler = await OtherInstance.StartAsync(
             _connectionString,
             $"UPDATE accounts SET sim_changed_at = {_factory.Clock.GetUtcNow()} WHERE phone_number = {FraudGuardFactory.Customer}",
@@ -155,25 +154,35 @@ public sealed class SessionRevocationTests(SqlServerFixture sqlServer) : IAsyncL
     [Fact]
     public async Task An_event_that_overlaps_a_sign_in_ends_its_session()
     {
-        // The sign-in has seen no SIM change and is about to store its session.
-        await using var signIn = await OtherInstance.StartAsync(
-            _connectionString,
-            $"DECLARE @seen datetimeoffset; SELECT @seen = sim_changed_at FROM accounts WITH (UPDLOCK) WHERE phone_number = {FraudGuardFactory.Customer}",
-            TestContext.Current.CancellationToken);
+        using var logout = await _browser.PostAsync("/api/v1/logout", null, TestContext.Current.CancellationToken);
 
+        // Stop the sign-in between its check of the account and storing its session: no session can be
+        // added while another transaction holds the whole range of them.
+        await using var pause = await OtherInstance.StartAsync(
+            _connectionString, $"DECLARE @n int; SELECT @n = COUNT(*) FROM sessions WITH (HOLDLOCK)", TestContext.Current.CancellationToken);
+        var login = LogInAsync();
+        await pause.WaitUntilBlockedAsync(1, login, TestContext.Current.CancellationToken);
+
+        // The event arrives now. It has to wait for the sign-in, or it would miss the session.
         var delivery = HandleAsync(ChangeReason.SimSwap);
-        var session = Guid.NewGuid();
-        var now = _factory.Clock.GetUtcNow();
-        await signIn.CommitWhenBlockingAsync(
-            delivery,
-            $"INSERT INTO sessions VALUES ({session}, {FraudGuardFactory.Customer}, {now}, {now.AddMinutes(30)}, NULL, NULL)",
-            TestContext.Current.CancellationToken);
-        await delivery;
+        await pause.WaitUntilBlockedAsync(2, delivery, TestContext.Current.CancellationToken);
+        Assert.False(login.IsCompleted);
+        await pause.CommitWhenBlockingAsync(login, TestContext.Current.CancellationToken);
 
-        await using var scope = _factory.Services.CreateAsyncScope();
-        var stored = await scope.ServiceProvider.GetRequiredService<FraudGuardDbContext>().Sessions.AsNoTracking()
-            .SingleAsync(s => s.Id == session, TestContext.Current.CancellationToken);
-        Assert.Equal(Session.RevokedBySimChange, stored.RevokedReason);
+        using var response = await login;
+        await delivery;
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, await MeAsync());
+    }
+
+    [Fact]
+    public async Task A_change_older_than_24_hours_that_arrives_late_does_not_block_sign_in()
+    {
+        await HandleAsync(ChangeReason.SimSwap, occurredAgo: TimeSpan.FromHours(25));
+
+        using var login = await LogInAsync();
+
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
     }
 
     [Fact]
@@ -215,15 +224,20 @@ public sealed class SessionRevocationTests(SqlServerFixture sqlServer) : IAsyncL
         Assert.Equal(HttpStatusCode.OK, await MeAsync()); // left to the other instance, which revoked nothing here
     }
 
-    [Fact]
-    public async Task An_event_without_an_id_is_a_poison_message()
+    public static TheoryData<string, SimChanged> InvalidEvents => new()
+    {
+        { "no event id", new SimChanged { Msisdn = FraudGuardFactory.Customer, OccurredAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UnixEpoch) } },
+        { "a date that does not exist", new SimChanged { EventId = Guid.NewGuid().ToString(), Msisdn = FraudGuardFactory.Customer, OccurredAt = new Timestamp { Seconds = long.MaxValue } } },
+    };
+
+    [Theory]
+    [MemberData(nameof(InvalidEvents))]
+    public async Task An_invalid_event_is_a_poison_message(string _, SimChanged message)
     {
         await using var scope = _factory.Services.CreateAsyncScope();
         var handler = scope.ServiceProvider.GetRequiredService<IMessageHandler<SimChanged>>();
 
         await Assert.ThrowsAsync<InvalidMessageException>(() => handler.HandleAsync(
-            new SimChanged { Msisdn = FraudGuardFactory.Customer, OccurredAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow) },
-            new MessageContext("t", 0, 0, null, DateTimeOffset.UtcNow),
-            TestContext.Current.CancellationToken));
+            message, new MessageContext("t", 0, 0, null, DateTimeOffset.UtcNow), TestContext.Current.CancellationToken));
     }
 }

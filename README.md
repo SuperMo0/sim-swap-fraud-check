@@ -27,7 +27,7 @@ flowchart LR
     end
     relay -->|SimChanged, Protobuf<br/>key = phone number| kafka[[Kafka<br/>sim-changes.v1]]
     kafka --> api
-    kafka -->|revoke sessions| fg
+    kafka -->|end sessions,<br/>block sign-in| fg
     fg -->|POST /check, maxAge 24<br/>OAuth 2.0 client credentials| api
     kc[Keycloak] -. tokens .-> fg
 ```
@@ -36,7 +36,7 @@ flowchart LR
 | --- | --- |
 | `sim-events-producer` | The operator's record of which SIM each number is on. Every change writes the subscriber row and an outbox row in one transaction; a relay publishes the outbox to Kafka. Has an admin API (`POST /v1/sim-changes`) and a simulator. |
 | `simswap-api` | The CAMARA SIM Swap API (`/check`, `/retrieve-date`), answered from a store it builds by consuming `sim-changes.v1`. |
-| `fraud-guard` | The bank. Checks the password, then asks simswap-api about the last 24 hours. Consumes `sim-changes.v1` too, and ends every open session of a number whose SIM changes. |
+| `fraud-guard` | The bank. Checks the password, then asks simswap-api about the last 24 hours. Consumes `sim-changes.v1` too, ends every open session of a number whose SIM changes, and refuses new ones for 24 hours. |
 
 What happens at sign-in:
 
@@ -50,9 +50,9 @@ sequenceDiagram
     FG->>FG: verify password (same timing for unknown numbers)
     FG->>KC: client credentials, scope sim-swap:check (cached)
     FG->>API: POST /sim-swap/v2/check {phoneNumber, maxAge: 24}
-    alt swapped: false
+    alt swapped: false, and no recent swap event
         FG-->>B: 200, session cookie
-    else swapped: true
+    else swapped: true, or a recent swap event
         FG-->>B: 403 sim-swap-detected
     else operator can't vouch, or can't be reached
         FG-->>B: 403 or 503: fails closed
@@ -154,7 +154,7 @@ Those servers can't run SQL Server, so they run the last version that used Postg
   it at once, everywhere.
 - **Two sources for a SIM swap.** simswap-api and fraud-guard hear of a swap through separate
   Kafka consumers, so simswap-api can be behind and still answer "not swapped". fraud-guard
-  keeps the swaps it heard of on the account, and checks that under a lock in the transaction
+  keeps the latest swap it heard of on the account, and checks that under a lock in the transaction
   that stores the session: a sign-in either sees the swap or has its session ended by it.
 - **No account enumeration.** A wrong number and a wrong password get the same `401`,
   in the same time (an unknown number is checked against a dummy hash), and the operator

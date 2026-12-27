@@ -76,20 +76,21 @@ public sealed partial class LoginService(
             SimSwapAnswer.Swapped => LoginOutcome.SimSwapDetected,
             _ => LoginOutcome.SimSwapUnverifiable,
         };
-        var session = outcome == LoginOutcome.Allowed ? await OpenSessionAsync(phoneNumber, cancellationToken) : null;
-        if (outcome == LoginOutcome.Allowed && session is null)
+        if (outcome == LoginOutcome.Allowed)
         {
+            var session = await OpenSessionAsync(phoneNumber, cancellationToken);
+            if (session is not null)
+            {
+                LogOutcome(phoneNumber, outcome);
+                return new(outcome, account, session);
+            }
+
             outcome = LoginOutcome.SimSwapDetected;
         }
 
         LogOutcome(phoneNumber, outcome);
-        if (session is null)
-        {
-            await db.SaveChangesAsync(cancellationToken); // keep a rehashed password
-            return new(outcome);
-        }
-
-        return new(LoginOutcome.Allowed, account, session);
+        await db.SaveChangesAsync(cancellationToken); // keep a rehashed password
+        return new(outcome);
     }
 
     /// <summary>

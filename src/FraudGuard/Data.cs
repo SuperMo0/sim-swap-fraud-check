@@ -59,7 +59,10 @@ public sealed class Account
     /// <summary>ASP.NET Core Identity's password hash (PBKDF2 with a per-password salt).</summary>
     public string PasswordHash { get; set; } = string.Empty;
 
-    /// <summary>The latest move of the number to a new SIM that an event told this service about. Null if none did.</summary>
+    /// <summary>
+    /// The latest move of the number to a new SIM that an event told this service about, at most the
+    /// time the event was handled. Null if no event did.
+    /// </summary>
     public DateTimeOffset? SimChangedAt { get; set; }
 }
 

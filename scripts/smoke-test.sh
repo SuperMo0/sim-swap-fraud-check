@@ -44,7 +44,7 @@ wait_for "+99999990001 (no recent swap) signs in" login_is +99999990001 200
 wait_for "+99999990003 (swapped 10 days ago) signs in" login_is +99999990003 200
 
 token=$(curl -fsS -d grant_type=client_credentials -d client_id=network-console \
-  -d client_secret=local-only-network-console-secret -d scope=sim-events:write \
+  -d client_secret=local-only-network-console-secret --data-urlencode "scope=sim-events:write sim-swap:check" \
   "$KEYCLOAK/realms/simswap/protocol/openid-connect/token" | jq -r .access_token)
 
 status=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$PRODUCER/v1/sim-changes" \
@@ -54,5 +54,11 @@ status=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$PRODUCER/v1/sim-change
 [[ "$status" == 201 ]] || { echo "FAIL: POST /v1/sim-changes returned $status" >&2; exit 1; }
 echo "ok: recorded a SIM swap for +99999990001"
 
+# Both ways a swap blocks sign-in: simswap-api's answer, and the event fraud-guard consumes itself.
+swapped() { # phone number: simswap-api says its SIM changed in the last 24 hours
+  curl -s "$SIMSWAP_API/sim-swap/v2/check" -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+    -d "{\"phoneNumber\":\"$1\",\"maxAge\":24}" | grep -q '"swapped":true'
+}
+wait_for "simswap-api knows about the SIM swap" swapped +99999990001
 wait_for "+99999990001 is blocked after its SIM swap" login_is +99999990001 403
 echo "PASS"
