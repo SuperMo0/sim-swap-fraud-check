@@ -44,7 +44,7 @@ jobs:
       - run: dotnet restore --locked-mode
       - name: Build (warnings are errors)
         run: dotnet build --no-restore --configuration Release
-      - name: Test (unit, contract, and integration tests on real Postgres and Kafka via Testcontainers)
+      - name: Test (unit, contract, and integration tests on real SQL Server and Kafka via Testcontainers)
         run: >-
           dotnet test --no-build --configuration Release
           -- --coverage --coverage-output-format cobertura --report-trx
@@ -97,8 +97,9 @@ jobs:
   smoke-arm:
     name: Smoke test on ARM, 2 GB (Docker Compose)
     # The free servers this is deployed on are ARM: Oracle's Ampere A1 and AWS's t4g.small,
-    # which has 2 GB. Run the small-server settings with the containers capped at the
-    # 1650 MiB such a server leaves free, with no swap.
+    # which has 2 GB. SQL Server runs on neither, so they stay on the last Postgres version
+    # (see DEPLOY.md), and this job checks that version out. Run its small-server settings with
+    # the containers capped at the 1650 MiB such a server leaves free, with no swap.
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 25
     env:
@@ -107,6 +108,8 @@ jobs:
       SITE_ADDRESS: ":80"
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: 5733bb0015e178007b07a3151b353a0ad251882b # the commit DEPLOY.md deploys
       - name: Build the images
         run: docker compose $COMPOSE_FILES build
       - name: Start the stack within 1650 MiB

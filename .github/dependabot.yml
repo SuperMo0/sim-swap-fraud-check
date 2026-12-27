@@ -6,9 +6,9 @@ updates:
       interval: weekly
     groups:
       opentelemetry:
-        patterns: ["OpenTelemetry*", "Npgsql.OpenTelemetry"]
+        patterns: ["OpenTelemetry*"]
       aspnetcore-and-efcore:
-        patterns: ["Microsoft.AspNetCore.*", "Microsoft.EntityFrameworkCore*", "Microsoft.Extensions.*", "Npgsql*"]
+        patterns: ["Microsoft.AspNetCore.*", "Microsoft.EntityFrameworkCore*", "Microsoft.Extensions.*"]
       confluent:
         patterns: ["Confluent.*"]
       testing:

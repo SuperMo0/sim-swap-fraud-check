@@ -1,5 +1,6 @@
 # For a server with 2 GB of memory (for example AWS t4g.small), together with a swap file.
-# DEPLOY.md shows how to turn it on. Without it, the Java services size their heaps for a
+# DEPLOY.md shows how to turn it on, on the last Postgres version: SQL Server alone needs 2 GB,
+# so the current stack does not fit such a server. Without these settings, the Java services size their heaps for a
 # bigger machine (Kafka alone reserves 1 GB) and the .NET services use the server garbage collector.
 
 # Every Java program in these containers, health checks included, compiles with the
