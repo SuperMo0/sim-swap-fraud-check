@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Google.Protobuf;
 using Google.Protobuf.WellKnownTypes;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using SimEventsProducer.Data;
 using SimSwap.Contracts;
@@ -101,5 +102,5 @@ public sealed class SimChangeService(NetworkDbContext db, TimeProvider clock)
     }
 
     private static bool IsUniqueViolation(DbUpdateException e) =>
-        e.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation };
+        e.InnerException is SqlException { Number: SqlErrors.DuplicateKey or SqlErrors.DuplicateIndexKey };
 }

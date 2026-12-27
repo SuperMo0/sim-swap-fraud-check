@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <Description>Shared test fixtures: real Postgres, Kafka and Schema Registry in containers, and test tokens.</Description>
+    <Description>Shared test fixtures: real SQL Server, Kafka and Schema Registry in containers, and test tokens.</Description>
   </PropertyGroup>
 
   <ItemGroup>
@@ -10,8 +10,8 @@
 
   <ItemGroup>
     <PackageReference Include="Testcontainers.Kafka" />
-    <PackageReference Include="Testcontainers.PostgreSql" />
-    <PackageReference Include="Npgsql" />
+    <PackageReference Include="Testcontainers.MsSql" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
     <PackageReference Include="JsonSchema.Net" />
     <PackageReference Include="YamlDotNet" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />

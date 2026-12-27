@@ -8,7 +8,22 @@ Two setups are written out and tested:
 | [AWS](#aws-t4gsmall-2-gb) | EC2 t4g.small | 2 GB, plus a swap file | Paid from the free plan's credits for up to 6 months, then about $18 a month |
 | [Oracle Cloud](#oracle-cloud-always-free-6-gb) | Ampere A1, 1 core | 6 GB | Free while you stay within the Always Free limits |
 
-CI runs the stack on an ARM machine on every pull request, with the 2 GB settings and
+**These servers run the last Postgres version, commit `5733bb0`, not the newest `main`.**
+Since then the project uses SQL Server, which can't run on either server: Microsoft has no
+ARM image for it, and it needs 2 GB of memory for itself. The steps below check that commit
+out. Run this once on a server that already runs `main`, so that a later `git pull` can't
+move it to SQL Server:
+
+```bash
+cd sim-swap-fraud-check
+git fetch origin
+git checkout 5733bb0
+```
+
+If that moved the server to a newer commit, build and start it again as in
+[Keep it up to date](#keep-it-up-to-date).
+
+CI runs that commit on an ARM machine on every pull request, with the 2 GB settings and
 its containers held to 1650 MiB with no swap, which is what a 2 GB server leaves free.
 
 > This is a demo. The passwords and secrets in `docker-compose.yml` and `deploy/` are
@@ -151,6 +166,7 @@ command is a plain `docker compose`.
 ```bash
 git clone https://github.com/SuperMo0/sim-swap-fraud-check.git
 cd sim-swap-fraud-check
+git checkout 5733bb0   # the last version on Postgres
 cat > .env <<'EOF'
 SITE_ADDRESS=203-0-113-7.sslip.io
 COMPOSE_FILE=docker-compose.yml:deploy/https/compose.https.yml
@@ -182,10 +198,12 @@ To check: `sudo reboot`, wait a minute, and open the page again.
 
 ### Keep it up to date
 
+The code stays on that commit. Build again now and then, to get security fixes in the .NET
+base images:
+
 ```bash
 cd sim-swap-fraud-check
-git pull
-for service in simswap-api sim-events-producer fraud-guard; do docker compose build "$service"; done
+for service in simswap-api sim-events-producer fraud-guard; do docker compose build --pull "$service"; done
 docker compose up -d
 ```
 

@@ -67,9 +67,11 @@ You need Docker. From the repository root:
 docker compose up --build
 ```
 
-It starts Kafka, Schema Registry, Postgres, Keycloak, the Aspire dashboard and the three
-services. **Every password and secret in `docker-compose.yml` and `deploy/` is a
-local-only throwaway value.**
+It starts Kafka, Schema Registry, SQL Server, Keycloak, the Aspire dashboard and the three
+services. SQL Server takes about half a minute to start and up to 2 GB of memory (leave Docker
+about 4 GB for everything), and its image is x64 only: on Apple
+silicon Docker Desktop has to emulate it, which Microsoft doesn't support. **Every password
+and secret in `docker-compose.yml` and `deploy/` is a local-only throwaway value.**
 
 | URL | What |
 | --- | --- |
@@ -114,6 +116,7 @@ pull request.
 
 To put it online, see [DEPLOY.md](DEPLOY.md): one small ARM server on AWS (2 GB, paid
 from the free plan's credits) or Oracle Cloud (Always Free), with HTTPS on the sign-in page.
+Those servers can't run SQL Server, so they run the last version that used Postgres.
 
 ## Design decisions
 
@@ -168,7 +171,7 @@ from the free plan's credits) or Oracle Cloud (Always Free), with HTTPS on the s
 
 - **Transactional outbox.** A SIM change and its event are written in one database
   transaction, so the event can't be lost or sent for a change that rolled back. One relay
-  publishes at a time (a Postgres advisory lock), in order, with backoff while Kafka is
+  publishes at a time (a SQL Server application lock), in order, with backoff while Kafka is
   down. A row that can never be serialized is parked, not retried forever.
 - **Idempotent producer** (`enable.idempotence`, `acks=all`), and **records keyed by
   phone number**, so all changes of one number stay in order on one partition.
@@ -179,6 +182,10 @@ from the free plan's credits) or Oracle Cloud (Always Free), with HTTPS on the s
   that can never succeed goes straight to a dead-letter topic
   (`<topic>.<group>.dlt`, with the error in headers); anything else is retried with
   exponential backoff and jitter, then dead-lettered.
+- **SQL Server set up for this.** Text is compared by code point (`Latin1_General_100_BIN2`),
+  because the default collation would treat the idempotency keys `abc` and `ABC` as one.
+  Read committed snapshot isolation is on, so readers don't wait for writers. The first
+  migration of each service sets both.
 - **Older events don't overwrite newer ones**: the store keeps the latest change by
   occurrence time, whatever order events arrive in.
 
@@ -187,7 +194,7 @@ response in the *same transaction* as the business write: IdempotentAPI keeps re
 in a cache. So `Idempotency-Key`
 ([IETF draft](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/),
 keys as [RFC 9651](https://www.rfc-editor.org/rfc/rfc9651) strings) is about a hundred
-lines on EF Core and Postgres: a retried request gets the stored response with
+lines on EF Core and SQL Server: a retried request gets the stored response with
 `Idempotent-Replayed: true`, a reused key with another body gets `422`, a key still in
 flight gets `409`. And the outbox libraries (CAP, MassTransit, Wolverine) wrap messages in
 their own envelopes instead of Confluent's Schema Registry serializers, which the
@@ -199,7 +206,7 @@ consumers rely on. Everything else is a well-known library.
   [Trace Context](https://www.w3.org/TR/trace-context/) is stored with each outbox row and
   sent in Kafka headers, so a consumer's work continues the trace of the request that made
   the change.
-- **Health checks**: `/health/live` (the process) and `/health/ready` (Postgres, Kafka).
+- **Health checks**: `/health/live` (the process) and `/health/ready` (SQL Server, Kafka).
 - **Resilience** with Microsoft.Extensions.Http.Resilience (Polly): total timeout,
   retry with exponential backoff and jitter, circuit breaker, per-attempt timeout.
 - **Graceful shutdown** (30 s to finish in-flight work), configuration from environment
@@ -209,12 +216,12 @@ consumers rely on. Everything else is a well-known library.
 
 ```bash
 dotnet build                          # .NET 11; warnings are errors
-dotnet test                           # needs Docker: real Postgres, Kafka and Schema Registry
+dotnet test                           # needs Docker: real SQL Server, Kafka and Schema Registry
 dotnet format --verify-no-changes
 ```
 
 Tests run at the seams: HTTP through `WebApplicationFactory`, event handlers through the
-real host, all on real Postgres and Kafka in Testcontainers. fraud-guard's tests fake the
+real host, all on real SQL Server and Kafka in Testcontainers. fraud-guard's tests fake the
 operator over real HTTP, and every answer the fake gives for a status the spec declares
 is validated against the spec. `tests/EndToEnd.Tests` runs the producer and simswap-api
 together: a change made through the admin API must reach the CAMARA answer through the

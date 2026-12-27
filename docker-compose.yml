@@ -27,7 +27,7 @@ x-dotnet-service: &dotnet-service
     OTEL_EXPORTER_OTLP_ENDPOINT: http://aspire-dashboard:18889
     OTEL_EXPORTER_OTLP_PROTOCOL: grpc
   depends_on: &dotnet-depends-on
-    postgres:
+    sqlserver:
       condition: service_healthy
     kafka:
       condition: service_healthy
@@ -39,19 +39,28 @@ x-dotnet-service: &dotnet-service
       condition: service_started
 
 services:
-  postgres:
-    image: postgres:18-alpine
-    restart: unless-stopped # come back after a reboot
+  # Each service creates its own database when it applies its migrations.
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2025-CU11-GDR1-ubuntu-22.04
+    platform: linux/amd64 # Microsoft has no ARM image
+    restart: unless-stopped # come back after a reboot, and after the crash described below
     environment:
-      POSTGRES_PASSWORD: local-only-postgres
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer # free, for development and testing only
+      MSSQL_SA_PASSWORD: Local-only-mssql-1
+      MSSQL_MEMORY_LIMIT_MB: "2048" # the default is 80% of the machine's memory
     volumes:
-      - ./deploy/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
-      - postgres-data:/var/lib/postgresql
+      - sqlserver-data:/var/opt/mssql
+    # Before CU12, SQL Server 2025 sometimes crashes on its first start and leaves this folder
+    # half written; every later start then crashes too. In memory, each start gets an empty one.
+    # https://github.com/microsoft/mssql-docker/issues/974
+    tmpfs:
+      - /var/opt/mssql/.system:exec,mode=1777
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d fraudguard"]
-      interval: 2s
-      timeout: 3s
-      retries: 30
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -b -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' > /dev/null"]
+      interval: 3s
+      timeout: 5s
+      retries: 60
 
   kafka:
     image: apache/kafka:4.1.1
@@ -144,7 +153,7 @@ services:
     environment:
       <<: *dotnet-environment
       OTEL_SERVICE_NAME: simswap-api
-      ConnectionStrings__SimSwap: Host=postgres;Database=simswap;Username=postgres;Password=local-only-postgres
+      ConnectionStrings__SimSwap: Server=sqlserver;Database=simswap;User Id=sa;Password=Local-only-mssql-1;TrustServerCertificate=True
 
   sim-events-producer:
     <<: *dotnet-service
@@ -156,7 +165,7 @@ services:
     environment:
       <<: *dotnet-environment
       OTEL_SERVICE_NAME: sim-events-producer
-      ConnectionStrings__Network: Host=postgres;Database=network;Username=postgres;Password=local-only-postgres
+      ConnectionStrings__Network: Server=sqlserver;Database=network;User Id=sa;Password=Local-only-mssql-1;TrustServerCertificate=True
       Outbox__AutoRegisterSchemas: "true" # in production a pipeline registers schemas
       Simulator__Enabled: "true"
 
@@ -170,7 +179,7 @@ services:
     environment:
       <<: *dotnet-environment
       OTEL_SERVICE_NAME: fraud-guard
-      ConnectionStrings__FraudGuard: Host=postgres;Database=fraudguard;Username=postgres;Password=local-only-postgres
+      ConnectionStrings__FraudGuard: Server=sqlserver;Database=fraudguard;User Id=sa;Password=Local-only-mssql-1;TrustServerCertificate=True
       SimSwapApi__BaseUrl: http://simswap-api:8080/sim-swap/v2
       SimSwapApi__TokenEndpoint: http://keycloak:8080/realms/simswap/protocol/openid-connect/token
       SimSwapApi__ClientId: fraud-guard
@@ -192,4 +201,4 @@ services:
         condition: service_started
 
 volumes:
-  postgres-data:
+  sqlserver-data:

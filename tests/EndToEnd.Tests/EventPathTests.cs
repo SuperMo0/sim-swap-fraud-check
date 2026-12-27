@@ -16,7 +16,7 @@ using Timestamp = Google.Protobuf.WellKnownTypes.Timestamp;
 namespace EndToEnd.Tests;
 
 /// <summary>Both hosts, started once for the class, joined by real Kafka.</summary>
-public sealed class Hosts(PostgresFixture postgres, KafkaFixture kafka) : IAsyncLifetime
+public sealed class Hosts(SqlServerFixture sqlServer, KafkaFixture kafka) : IAsyncLifetime
 {
     public ProducerHost Producer { get; private set; } = null!;
 
@@ -26,8 +26,8 @@ public sealed class Hosts(PostgresFixture postgres, KafkaFixture kafka) : IAsync
 
     public async ValueTask InitializeAsync()
     {
-        Producer = new ProducerHost(await postgres.CreateDatabaseAsync(), kafka);
-        Api = new SimSwapApiHost(await postgres.CreateDatabaseAsync(), kafka);
+        Producer = new ProducerHost(sqlServer.NewDatabase(), kafka);
+        Api = new SimSwapApiHost(sqlServer.NewDatabase(), kafka);
         _ = Producer.Server; // start both: migrations, topics, outbox relay, consumer
         _ = Api.Server;
     }
@@ -111,9 +111,6 @@ public sealed class EventPathTests(Hosts hosts) : IClassFixture<Hosts>, IDisposa
         }
     }
 
-    private static void AssertSameInstant(DateTimeOffset expected, DateTimeOffset? actual) =>
-        Assert.InRange((actual!.Value - expected).Duration(), TimeSpan.Zero, TimeSpan.FromMilliseconds(1)); // Postgres keeps microseconds
-
     [Fact]
     public async Task A_change_recorded_at_the_operator_changes_what_the_CAMARA_API_answers()
     {
@@ -121,12 +118,12 @@ public sealed class EventPathTests(Hosts hosts) : IClassFixture<Hosts>, IDisposa
 
         var activation = await RecordChangeAsync(number, "ACTIVATION");
         var activated = await EventuallyAsync(() => LatestSimChangeAsync(number), d => d is not null, "the activation to arrive");
-        AssertSameInstant(activation["occurredAt"]!.GetValue<DateTimeOffset>(), activated);
+        Assert.Equal(activation["occurredAt"]!.GetValue<DateTimeOffset>(), activated);
 
         var swap = await RecordChangeAsync(number, "SIM_SWAP");
         var swappedAt = swap["occurredAt"]!.GetValue<DateTimeOffset>();
         var latest = await EventuallyAsync(() => LatestSimChangeAsync(number), d => d > activated, "the swap to arrive");
-        AssertSameInstant(swappedAt, latest);
+        Assert.Equal(swappedAt, latest);
     }
 
     [Fact]
@@ -173,7 +170,7 @@ public sealed class EventPathTests(Hosts hosts) : IClassFixture<Hosts>, IDisposa
         Task Send(SimChanged e) => producer.ProduceAsync(Topics.SimChanges, new Message<string, SimChanged> { Key = number, Value = e }, Cancel);
 
         await Send(Event(eventId, first));
-        AssertSameInstant(first, await EventuallyAsync(() => LatestSimChangeAsync(number), d => d is not null, "the first event"));
+        Assert.Equal(first, await EventuallyAsync(() => LatestSimChangeAsync(number), d => d is not null, "the first event"));
 
         // The same event again, but claiming a later time: a redelivery must not count. Then a
         // poison message, then a valid event behind it on the same partition (same key).
@@ -182,7 +179,7 @@ public sealed class EventPathTests(Hosts hosts) : IClassFixture<Hosts>, IDisposa
         var later = first.AddHours(1);
         await Send(Event(Guid.NewGuid().ToString(), later));
 
-        AssertSameInstant(later, await EventuallyAsync(() => LatestSimChangeAsync(number), d => d > first, "the event behind the poison message"));
+        Assert.Equal(later, await EventuallyAsync(() => LatestSimChangeAsync(number), d => d > first, "the event behind the poison message"));
 
         using var deadLetters = new ConsumerBuilder<byte[], byte[]>(new ConsumerConfig
         {

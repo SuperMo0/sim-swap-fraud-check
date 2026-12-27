@@ -10,6 +10,9 @@ public sealed class SimSwapDbContext(DbContextOptions<SimSwapDbContext> options)
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        // Compare strings by code point: SQL Server's default collation ignores case.
+        modelBuilder.UseCollation("Latin1_General_100_BIN2");
+
         modelBuilder.Entity<SimCard>(entity =>
         {
             entity.ToTable("sim_cards");

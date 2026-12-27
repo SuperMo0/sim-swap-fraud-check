@@ -8,14 +8,14 @@ using SimSwap.Testing;
 
 namespace SimEventsProducer.Tests;
 
-public sealed class NetworkSimulatorTests(PostgresFixture postgres, KafkaFixture kafka)
+public sealed class NetworkSimulatorTests(SqlServerFixture sqlServer, KafkaFixture kafka)
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 18, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]
     public async Task Seeding_activates_every_number_once_and_gives_demo_numbers_a_fixed_history()
     {
-        await using var factory = new ProducerFactory(await postgres.CreateDatabaseAsync(), kafka, new FakeTimeProvider(Now));
+        await using var factory = new ProducerFactory(sqlServer.NewDatabase(), kafka, new FakeTimeProvider(Now));
         var simulator = factory.Services.GetRequiredService<NetworkSimulator>();
         var settings = new SimulatorOptions { Subscribers = 5, DemoNumbers = ["+99999990001", "+99999990002", "+99999990003"] };
 

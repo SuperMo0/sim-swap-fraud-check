@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace FraudGuard.Accounts;
@@ -15,6 +16,9 @@ public sealed class DemoAccount
 
 public static class DemoAccounts
 {
+    /// <summary>SQL Server's error number for a row that breaks a primary key.</summary>
+    private const int DuplicateKey = 2627;
+
     public static async Task SeedAsync(IServiceProvider services, IEnumerable<DemoAccount> accounts, CancellationToken cancellationToken)
     {
         await using var scope = services.CreateAsyncScope();
@@ -32,6 +36,13 @@ public static class DemoAccounts
             db.Accounts.Add(account);
         }
 
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException e) when (e.InnerException is SqlException { Number: DuplicateKey })
+        {
+            // Another instance started at the same moment and created the same accounts.
+        }
     }
 }

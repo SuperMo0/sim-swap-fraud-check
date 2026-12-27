@@ -1,9 +1,12 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 using SimEventsProducer.Data;
 using SimSwap.Testing;
@@ -11,7 +14,7 @@ using SimSwap.Testing;
 namespace SimEventsProducer.Tests;
 
 /// <summary>The operator console API over HTTP, on a real database.</summary>
-public sealed class SimChangeApiTests(PostgresFixture postgres, KafkaFixture kafka) : IAsyncLifetime
+public sealed class SimChangeApiTests(SqlServerFixture sqlServer, KafkaFixture kafka) : IAsyncLifetime
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 18, 12, 0, 0, TimeSpan.Zero);
     private const string Number = "+99999990001";
@@ -21,7 +24,7 @@ public sealed class SimChangeApiTests(PostgresFixture postgres, KafkaFixture kaf
 
     public async ValueTask InitializeAsync()
     {
-        _connectionString = await postgres.CreateDatabaseAsync();
+        _connectionString = sqlServer.NewDatabase();
         _factory = new ProducerFactory(_connectionString, kafka, new FakeTimeProvider(Now));
         _client = _factory.CreateClientWithToken();
         using var activation = await PostAsync("""{"msisdn":"+99999990001","reason":"ACTIVATION"}""", Guid.NewGuid().ToString());
@@ -114,20 +117,31 @@ public sealed class SimChangeApiTests(PostgresFixture postgres, KafkaFixture kaf
     public async Task A_retry_while_the_first_request_is_still_running_is_409()
     {
         // Another request holds the key: its row is inserted in a transaction that has not finished.
-        await using var firstRequest = new Npgsql.NpgsqlConnection(_connectionString);
-        await firstRequest.OpenAsync(TestContext.Current.CancellationToken);
-        await using var transaction = await firstRequest.BeginTransactionAsync(TestContext.Current.CancellationToken);
-        await using (var claim = new Npgsql.NpgsqlCommand(
-            "INSERT INTO idempotency_keys VALUES ('network-console', 'busy-key', 'x', 0, '', '{}', now(), now() + interval '1 day')",
-            firstRequest, transaction))
-        {
-            await claim.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
-        }
+        await using var firstRequest = await OtherInstance.StartAsync(
+            _connectionString,
+            $"INSERT INTO idempotency_keys VALUES ('network-console', 'busy-key', 'x', 0, '', '{{}}', SYSDATETIMEOFFSET(), DATEADD(day, 1, SYSDATETIMEOFFSET()))",
+            TestContext.Current.CancellationToken);
 
         using var retry = await PostAsync("""{"msisdn":"+99999990001","reason":"SIM_SWAP"}""", "busy-key");
 
         Assert.Equal(HttpStatusCode.Conflict, retry.StatusCode);
         Assert.EndsWith("#idempotency-key-in-use", (await BodyAsync(retry))["type"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_request_does_not_wait_for_one_that_is_still_running_with_another_key()
+    {
+        await using var running = await OtherInstance.StartAsync(
+            _connectionString,
+            $"INSERT INTO idempotency_keys VALUES ('network-console', 'running-key', 'x', 0, '', '{{}}', SYSDATETIMEOFFSET(), DATEADD(day, 1, SYSDATETIMEOFFSET()))",
+            TestContext.Current.CancellationToken);
+
+        // The other transaction stays open: waiting for it would end in a lock timeout, not in 201.
+        using var first = await PostAsync("""{"msisdn":"+99999990001","reason":"SIM_SWAP"}""", "other-key");
+        using var retry = await PostAsync("""{"msisdn":"+99999990001","reason":"SIM_SWAP"}""", "other-key");
+
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        Assert.Equal("true", retry.Headers.GetValues("Idempotent-Replayed").Single());
     }
 
     [Fact]
@@ -149,6 +163,71 @@ public sealed class SimChangeApiTests(PostgresFixture postgres, KafkaFixture kaf
         Assert.Equal(HttpStatusCode.UnprocessableEntity, reused.StatusCode);
         Assert.Equal("application/problem+json", reused.Content.Headers.ContentType?.MediaType);
         Assert.EndsWith("#idempotency-key-reused", (await BodyAsync(reused))["type"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Keys_that_differ_only_in_case_are_different_keys()
+    {
+        using var lower = await PostAsync("""{"msisdn":"+99999990001","reason":"SIM_SWAP"}""", "case-key");
+        using var upper = await PostAsync("""{"msisdn":"+99999990001","reason":"SIM_SWAP"}""", "CASE-KEY");
+
+        Assert.Equal(HttpStatusCode.Created, upper.StatusCode);
+        Assert.False(upper.Headers.Contains("Idempotent-Replayed"));
+        Assert.NotEqual(lower.Headers.Location, upper.Headers.Location);
+    }
+
+    [Fact]
+    public async Task An_expired_key_can_be_used_again()
+    {
+        using var first = await PostAsync("""{"msisdn":"+99999990001","reason":"SIM_SWAP"}""", "old-key");
+
+        // The same database a day and a minute later; keys are kept for 24 hours.
+        await using var later = new ProducerFactory(_connectionString, kafka, new FakeTimeProvider(Now.AddHours(24).AddMinutes(1)));
+        using var client = later.CreateClientWithToken();
+        using var reused = await PostAsync("""{"msisdn":"+99999990002","reason":"ACTIVATION"}""", "old-key", client);
+        using var retry = await PostAsync("""{"msisdn":"+99999990002","reason":"ACTIVATION"}""", "old-key", client);
+
+        Assert.Equal(HttpStatusCode.Created, reused.StatusCode);
+        Assert.False(reused.Headers.Contains("Idempotent-Replayed"));
+        Assert.Equal(reused.Headers.Location, retry.Headers.Location);
+        Assert.Equal("true", retry.Headers.GetValues("Idempotent-Replayed").Single());
+    }
+
+    [Fact]
+    public async Task Activating_a_number_another_request_just_activated_is_409_and_leaks_no_phone_number()
+    {
+        const string number = "+99999990055";
+        var spans = new ConcurrentQueue<Activity>();
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = _ => true,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = spans.Enqueue,
+        };
+        ActivitySource.AddActivityListener(listener);
+        await using var factory = _factory.WithWebHostBuilder(builder => builder.ConfigureServices(services => services.AddFakeLogging()));
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = _client.DefaultRequestHeaders.Authorization;
+
+        // The other request has inserted the number but not committed, so this one still sees it as free.
+        await using var other = await OtherInstance.StartAsync(
+            _connectionString,
+            $"INSERT INTO subscribers VALUES ({number}, '89999000000000000007', SYSDATETIMEOFFSET(), 0)",
+            TestContext.Current.CancellationToken);
+        var post = PostAsync($$"""{"msisdn":"{{number}}","reason":"ACTIVATION"}""", Guid.NewGuid().ToString(), client);
+        await other.CommitWhenBlockingAsync(post, TestContext.Current.CancellationToken);
+        using var response = await post;
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.EndsWith("#concurrent-change", (await BodyAsync(response))["type"]!.GetValue<string>(), StringComparison.Ordinal);
+
+        // SQL Server names the duplicate key value, here the phone number, in its error message.
+        var logs = factory.Services.GetFakeLogCollector().GetSnapshot().Select(r => $"{r.Message} {r.Exception}");
+        Assert.DoesNotContain(logs, log => log.Contains(number, StringComparison.Ordinal));
+        var telemetry = spans.Select(s => $"{s.DisplayName} {s.StatusDescription} {string.Join(' ', s.TagObjects)} "
+            + string.Join(' ', s.Events.SelectMany(e => e.Tags))).ToList();
+        Assert.Contains(telemetry, span => span.Contains("INSERT", StringComparison.OrdinalIgnoreCase)); // database spans are recorded
+        Assert.DoesNotContain(telemetry, span => span.Contains(number, StringComparison.Ordinal));
     }
 
     [Fact]

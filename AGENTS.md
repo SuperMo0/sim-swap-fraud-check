@@ -11,14 +11,14 @@ Kafka. Read `README.md` for the architecture and the reasoning behind each choic
 | `spec/` | Unmodified CAMARA SimSwap r4.3 (sim-swap 2.2.0) OpenAPI and Gherkin files. The contract. Never edit. |
 | `src/SimSwap.Contracts` | Protobuf event schema (`SimChanged`) and topic names. |
 | `src/SimSwap.ServiceDefaults` | Logging with phone masking, OpenTelemetry, health checks, Kafka consumer worker with retry and dead-letter topic. |
-| `src/SimSwapApi` | The CAMARA API. Answers from a Postgres store built from consumed events. |
+| `src/SimSwapApi` | The CAMARA API. Answers from a SQL Server store built from consumed events. |
 | `src/SimEventsProducer` | Network simulator, transactional outbox, outbox relay, admin API with `Idempotency-Key`. |
 | `src/FraudGuard` | Bank login that calls SimSwapApi, and a consumer that revokes sessions on a SIM change. |
-| `tests/SimSwap.Testing` | Shared fixtures: Postgres, Kafka and Schema Registry in Testcontainers, test JWTs, CAMARA spec validator. |
+| `tests/SimSwap.Testing` | Shared fixtures: SQL Server, Kafka and Schema Registry in Testcontainers, test JWTs, CAMARA spec validator. |
 | `tests/EndToEnd.Tests` | Producer and SimSwapApi together on real Kafka: outbox to CAMARA answer, redelivery, dead-letter topic, trace across Kafka. |
-| `deploy/` | Config for `docker-compose.yml`: Postgres databases, Keycloak realm (clients and CAMARA scopes), `https/` for HTTPS on a public server, and `small/` for a 2 GB server (see `DEPLOY.md`). |
+| `deploy/` | Config for `docker-compose.yml`: Keycloak realm (clients and CAMARA scopes), `https/` for HTTPS on a public server, and `small/` for a 2 GB server. The public servers run the last Postgres commit, not `main` (see `DEPLOY.md`). |
 | `scripts/smoke-test.sh` | Checks a running Compose stack end to end; CI runs it. |
-| `scripts/limit-memory.sh` | CI helper: caps the Compose containers at a memory limit, to prove the 2 GB setup fits. |
+| `scripts/limit-memory.sh` | CI helper: caps the Compose containers at a memory limit, to prove the 2 GB setup fits. CI runs the copy in the deployed commit (see `DEPLOY.md`). |
 
 ## Commands
 
@@ -41,7 +41,8 @@ After changing a package version, run `dotnet restore --force-evaluate` to updat
   CAMARA response in tests goes through `CamaraSpec.Validate`.
 - **No personal data in logs.** Log phone numbers only through `[LoggerMessage]` methods
   with the parameter marked `[PhoneNumberData]`, so the redactor masks them. Never put a
-  phone number in an exception message, a metric tag or a span attribute.
+  phone number in an exception message, a metric tag or a span attribute. SQL Server's
+  duplicate key errors contain the key value, so never log such an exception as it is.
 - **Kafka consumers are idempotent.** Record the event id in the same database
   transaction as the effect. Throw `InvalidMessageException` for a message that can never
   succeed; any other exception is retried, then dead-lettered.
@@ -49,7 +50,7 @@ After changing a package version, run `dotnet restore --force-evaluate` to updat
   Microsoft.Extensions.Http.Resilience, OpenTelemetry, Duende.AccessTokenManagement)
   before writing your own. Explain in the PR when you don't.
 - **Test at the seams.** HTTP endpoints through `WebApplicationFactory`, handlers through
-  `IMessageHandler<T>`, both on real Postgres/Kafka. Expected values come from the spec or
+  `IMessageHandler<T>`, both on real SQL Server/Kafka. Expected values come from the spec or
   worked examples, never recomputed the way the code does.
 - **No secrets in the repo.** Configuration comes from the environment; local values live
   only in `docker-compose.yml` and `deploy/`, and are marked as local-only.

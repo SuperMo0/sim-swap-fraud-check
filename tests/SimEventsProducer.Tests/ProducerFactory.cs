@@ -32,7 +32,8 @@ public sealed class ProducerFactory(string connectionString, KafkaFixture kafka,
             services.TrustTestTokens();
             services.AddSingleton<TimeProvider>(clock);
             foreach (var worker in services.Where(d => d.ServiceType == typeof(IHostedService)
-                         && (d.ImplementationType == typeof(OutboxRelay) || d.ImplementationType == typeof(NetworkSimulator))).ToList())
+                         && (d.ImplementationType == typeof(OutboxRelay) || d.ImplementationType == typeof(NetworkSimulator)
+                             || d.ImplementationType == typeof(Housekeeping))).ToList())
             {
                 services.Remove(worker);
             }

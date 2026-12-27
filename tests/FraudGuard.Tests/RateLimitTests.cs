@@ -5,12 +5,12 @@ using SimSwap.Testing;
 
 namespace FraudGuard.Tests;
 
-public sealed class RateLimitTests(PostgresFixture postgres)
+public sealed class RateLimitTests(SqlServerFixture sqlServer)
 {
     [Fact]
     public async Task Too_many_sign_in_attempts_get_429_with_Retry_After()
     {
-        await using var factory = new LimitedFactory(await postgres.CreateDatabaseAsync());
+        await using var factory = new LimitedFactory(sqlServer.NewDatabase());
         using var browser = factory.CreateBrowser();
 
         for (var i = 0; i < 3; i++)

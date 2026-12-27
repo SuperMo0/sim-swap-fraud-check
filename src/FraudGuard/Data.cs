@@ -13,6 +13,9 @@ public sealed class FraudGuardDbContext(DbContextOptions<FraudGuardDbContext> op
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        // Compare strings by code point: SQL Server's default collation ignores case.
+        modelBuilder.UseCollation("Latin1_General_100_BIN2");
+
         modelBuilder.Entity<Account>(entity =>
         {
             entity.ToTable("accounts");
@@ -88,5 +91,5 @@ public sealed class ProcessedEvent
 internal sealed class DesignTimeFactory : IDesignTimeDbContextFactory<FraudGuardDbContext>
 {
     public FraudGuardDbContext CreateDbContext(string[] args) =>
-        new(new DbContextOptionsBuilder<FraudGuardDbContext>().UseNpgsql("Host=localhost;Database=design_time").Options);
+        new(new DbContextOptionsBuilder<FraudGuardDbContext>().UseSqlServer("Server=localhost;Database=design_time").Options);
 }

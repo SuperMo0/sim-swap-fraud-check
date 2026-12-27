@@ -27,8 +27,14 @@ public sealed partial class SimChangedHandler(
 
         var now = clock.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        // UPDLOCK and HOLDLOCK keep the "not there yet" answer true until the commit, so two
+        // deliveries of one event at the same moment cannot both record it.
         var firstTime = await db.Database.ExecuteSqlAsync(
-            $"INSERT INTO processed_events (event_id, processed_at) VALUES ({eventId}, {now}) ON CONFLICT (event_id) DO NOTHING",
+            $"""
+            INSERT INTO processed_events (event_id, processed_at)
+            SELECT {eventId}, {now}
+            WHERE NOT EXISTS (SELECT 1 FROM processed_events WITH (UPDLOCK, HOLDLOCK) WHERE event_id = {eventId})
+            """,
             cancellationToken);
         if (firstTime == 0)
         {

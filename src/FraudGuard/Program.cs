@@ -11,6 +11,7 @@ using FraudGuard.SimSwap;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Http.Resilience;
 using Polly;
 using SimSwap.Contracts.Events.V1;
@@ -24,8 +25,12 @@ builder.Services.AddSingleton(TimeProvider.System);
 
 var connectionString = builder.Configuration.GetConnectionString("FraudGuard")
     ?? throw new InvalidOperationException("ConnectionStrings:FraudGuard is not set.");
-builder.Services.AddDbContext<FraudGuardDbContext>(options => options.UseNpgsql(connectionString));
-builder.Services.AddHealthChecks().AddNpgSql(connectionString, name: "postgres", tags: [Extensions.ReadyTag]);
+builder.Services.AddDbContext<FraudGuardDbContext>(options => options
+    .UseSqlServer(connectionString)
+    // EF Core would log the whole exception, and SQL Server's duplicate key message names the
+    // key: a phone number. The exception is still thrown, so the caller decides what to log.
+    .ConfigureWarnings(warnings => warnings.Ignore(CoreEventId.SaveChangesFailed)));
+builder.Services.AddHealthChecks().AddSqlServer(connectionString, name: "sqlserver", tags: [Extensions.ReadyTag]);
 builder.Services.AddScoped<IPasswordHasher<Account>, PasswordHasher<Account>>();
 builder.Services.AddScoped<LoginService>();
 

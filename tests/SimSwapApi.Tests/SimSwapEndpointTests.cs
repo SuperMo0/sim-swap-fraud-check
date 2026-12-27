@@ -12,7 +12,7 @@ namespace SimSwapApi.Tests;
 /// is validated against the official spec. Scenarios follow the spec's Gherkin
 /// files in spec/*.feature.
 /// </summary>
-public sealed class SimSwapEndpointTests(PostgresFixture postgres) : IAsyncLifetime
+public sealed class SimSwapEndpointTests(SqlServerFixture sqlServer) : IAsyncLifetime
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 18, 12, 0, 0, TimeSpan.Zero);
     private static readonly CamaraSpec Spec = new(Path.Combine(AppContext.BaseDirectory, "spec", "sim-swap.yaml"));
@@ -29,7 +29,7 @@ public sealed class SimSwapEndpointTests(PostgresFixture postgres) : IAsyncLifet
     public async ValueTask InitializeAsync()
     {
         _factory = new SimSwapApiFactory(
-            await postgres.CreateDatabaseAsync(),
+            sqlServer.NewDatabase(),
             new FakeTimeProvider(Now),
             new Dictionary<string, string?> { ["SimSwap:MonitoredPeriodHours"] = "720" });
         _client = _factory.CreateClientWithToken();

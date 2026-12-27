@@ -5,7 +5,7 @@ using SimSwap.Testing;
 
 namespace SimSwapApi.Tests;
 
-public sealed class RateLimitingTests(PostgresFixture postgres) : IAsyncLifetime
+public sealed class RateLimitingTests(SqlServerFixture sqlServer) : IAsyncLifetime
 {
     private static readonly CamaraSpec Spec = new(Path.Combine(AppContext.BaseDirectory, "spec", "sim-swap.yaml"));
     private SimSwapApiFactory _factory = null!;
@@ -13,7 +13,7 @@ public sealed class RateLimitingTests(PostgresFixture postgres) : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         _factory = new SimSwapApiFactory(
-            await postgres.CreateDatabaseAsync(),
+            sqlServer.NewDatabase(),
             new FakeTimeProvider(DateTimeOffset.UtcNow),
             new Dictionary<string, string?> { ["RateLimiting:PermitLimit"] = "2", ["RateLimiting:WindowSeconds"] = "60" });
         await _factory.ApplyAsync("+99999990001", DateTimeOffset.UtcNow.AddDays(-1));
