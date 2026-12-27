@@ -13,11 +13,13 @@ namespace FraudGuard.Tests;
 public sealed class SessionRevocationTests(SqlServerFixture sqlServer) : IAsyncLifetime
 {
     private FraudGuardFactory _factory = null!;
+    private string _connectionString = null!;
     private HttpClient _browser = null!;
 
     public async ValueTask InitializeAsync()
     {
-        _factory = new FraudGuardFactory(sqlServer.NewDatabase(), new FakeTimeProvider(DateTimeOffset.UtcNow));
+        _connectionString = sqlServer.NewDatabase();
+        _factory = new FraudGuardFactory(_connectionString, new FakeTimeProvider(DateTimeOffset.UtcNow));
         _factory.OperatorAnswers(200, new { swapped = false });
         _browser = _factory.CreateBrowser();
         using var login = await _browser.PostAsJsonAsync("/api/v1/login",
@@ -105,6 +107,22 @@ public sealed class SessionRevocationTests(SqlServerFixture sqlServer) : IAsyncL
         await HandleAsync(ChangeReason.SimSwap, eventId);
 
         Assert.Equal(HttpStatusCode.OK, await MeAsync());
+    }
+
+    [Fact]
+    public async Task An_event_another_instance_is_handling_right_now_is_skipped()
+    {
+        var eventId = Guid.NewGuid();
+        await using var other = await OtherInstance.StartAsync(
+            _connectionString,
+            $"INSERT INTO processed_events VALUES ({eventId}, SYSDATETIMEOFFSET())",
+            TestContext.Current.CancellationToken);
+
+        var delivery = HandleAsync(ChangeReason.SimSwap, eventId.ToString());
+        await other.CommitWhenBlockingAsync(delivery, TestContext.Current.CancellationToken);
+        await delivery;
+
+        Assert.Equal(HttpStatusCode.OK, await MeAsync()); // left to the other instance, which revoked nothing here
     }
 
     [Fact]

@@ -68,7 +68,8 @@ docker compose up --build
 ```
 
 It starts Kafka, Schema Registry, SQL Server, Keycloak, the Aspire dashboard and the three
-services. SQL Server takes about half a minute to start, and its image is x64 only: on Apple
+services. SQL Server takes about half a minute to start and up to 2 GB of memory (leave Docker
+about 4 GB for everything), and its image is x64 only: on Apple
 silicon Docker Desktop has to emulate it, which Microsoft doesn't support. **Every password
 and secret in `docker-compose.yml` and `deploy/` is a local-only throwaway value.**
 
@@ -181,7 +182,7 @@ Those servers can't run SQL Server, so they run the last version that used Postg
   that can never succeed goes straight to a dead-letter topic
   (`<topic>.<group>.dlt`, with the error in headers); anything else is retried with
   exponential backoff and jitter, then dead-lettered.
-- **SQL Server set up for this.** Text is compared exactly (`Latin1_General_100_BIN2`),
+- **SQL Server set up for this.** Text is compared by code point (`Latin1_General_100_BIN2`),
   because the default collation would treat the idempotency keys `abc` and `ABC` as one.
   Read committed snapshot isolation is on, so readers don't wait for writers. The first
   migration of each service sets both.

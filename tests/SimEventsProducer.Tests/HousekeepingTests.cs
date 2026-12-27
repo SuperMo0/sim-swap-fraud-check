@@ -40,7 +40,9 @@ public sealed class HousekeepingTests(SqlServerFixture sqlServer, KafkaFixture k
                 CreatedAt = Now.AddDays(-2),
                 ExpiresAt = expiresAt,
             };
-            db.IdempotencyRecords.AddRange(Key("expired", Now.AddMinutes(-1)), Key("live", Now.AddHours(1)));
+            // More expired keys than one DELETE takes.
+            db.IdempotencyRecords.AddRange(Enumerable.Range(0, Housekeeping.BatchSize + 1).Select(i => Key($"expired-{i}", Now.AddMinutes(-1))));
+            db.IdempotencyRecords.Add(Key("live", Now.AddHours(1)));
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 

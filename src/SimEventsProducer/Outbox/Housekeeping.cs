@@ -14,6 +14,12 @@ public sealed partial class Housekeeping(
     TimeProvider clock,
     ILogger<Housekeeping> logger) : BackgroundService
 {
+    /// <summary>
+    /// Rows per DELETE. From about 5,000 row locks SQL Server locks the whole table instead,
+    /// and every request and the relay would wait.
+    /// </summary>
+    internal const int BatchSize = 1000;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromHours(1), clock);
@@ -37,8 +43,16 @@ public sealed partial class Housekeeping(
         var db = scope.ServiceProvider.GetRequiredService<NetworkDbContext>();
         var now = clock.GetUtcNow();
         var cutoff = now - options.Value.Retention;
-        await db.Outbox.Where(m => m.PublishedAt != null && m.PublishedAt < cutoff).ExecuteDeleteAsync(cancellationToken);
-        await db.IdempotencyRecords.Where(r => r.ExpiresAt < now).ExecuteDeleteAsync(cancellationToken);
+        await DeleteAsync(db.Outbox.Where(m => m.PublishedAt != null && m.PublishedAt < cutoff), cancellationToken);
+        await DeleteAsync(db.IdempotencyRecords.Where(r => r.ExpiresAt < now), cancellationToken);
+    }
+
+    private static async Task DeleteAsync<T>(IQueryable<T> rows, CancellationToken cancellationToken)
+    {
+        while (await rows.Take(BatchSize).ExecuteDeleteAsync(cancellationToken) == BatchSize)
+        {
+            // A full batch: there may be more.
+        }
     }
 
     private static async Task<bool> WaitAsync(PeriodicTimer timer, CancellationToken cancellationToken)

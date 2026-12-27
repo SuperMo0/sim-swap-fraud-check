@@ -197,7 +197,8 @@ public sealed partial class KafkaConsumerWorker<TMessage> : BackgroundService
         headers.Add("dlt.original.offset", Utf8(result.Offset.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         headers.Add("dlt.consumer.group", Utf8(_options.GroupId));
         headers.Add("dlt.exception.type", Utf8(error.GetType().FullName ?? error.GetType().Name));
-        // Exception messages here are written by this code base and carry no personal data.
+        // A database error can name the values it is about. That tells a reader of this topic nothing
+        // new, because the record itself carries the phone number. Never log this message.
         headers.Add("dlt.exception.message", Utf8(error.Message.Length > 500 ? error.Message[..500] : error.Message));
         headers.Add("dlt.failed.at", Utf8(DateTimeOffset.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture)));
 

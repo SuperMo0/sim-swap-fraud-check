@@ -3,7 +3,6 @@ using Confluent.Kafka;
 using Confluent.Kafka.SyncOverAsync;
 using Confluent.SchemaRegistry;
 using Confluent.SchemaRegistry.Serdes;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
@@ -136,16 +135,17 @@ public sealed class OutboxRelayTests(SqlServerFixture sqlServer, KafkaFixture ka
     public async Task Only_one_relay_publishes_at_a_time()
     {
         await ChangeAsync(ChangeReason.Activation);
-        await using var otherInstance = new SqlConnection(_connectionString);
-        await otherInstance.OpenAsync(TestContext.Current.CancellationToken);
-        await using (var takeLock = new SqlCommand(
-            "EXEC sp_getapplock @Resource = 'outbox-relay', @LockMode = 'Exclusive', @LockOwner = 'Session'", otherInstance))
+        await using (await OtherInstance.StartAsync(
+            _connectionString,
+            $"EXEC sp_getapplock @Resource = 'outbox-relay', @LockMode = 'Exclusive'",
+            TestContext.Current.CancellationToken))
         {
-            await takeLock.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+            Assert.Equal(OutboxRelay.PassResult.Idle, await RelayOnceAsync());
+            Assert.Null(Assert.Single(await OutboxAsync()).PublishedAt);
         }
 
-        Assert.Equal(OutboxRelay.PassResult.Idle, await RelayOnceAsync());
-        Assert.Null(Assert.Single(await OutboxAsync()).PublishedAt);
+        // The other instance is gone, and its lock with it.
+        Assert.Equal(new OutboxRelay.PassResult(1, false), await RelayOnceAsync());
     }
 
     [Fact]

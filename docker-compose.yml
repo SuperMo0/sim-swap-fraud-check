@@ -43,9 +43,7 @@ services:
   sqlserver:
     image: mcr.microsoft.com/mssql/server:2025-CU11-GDR1-ubuntu-22.04
     platform: linux/amd64 # Microsoft has no ARM image
-    # Come back after a reboot, and after the start-up crash SQL Server 2025 sometimes has
-    # before CU12: https://github.com/microsoft/mssql-docker/issues/974
-    restart: unless-stopped
+    restart: unless-stopped # come back after a reboot, and after the crash described below
     environment:
       ACCEPT_EULA: "Y"
       MSSQL_PID: Developer # free, for development and testing only
@@ -53,6 +51,11 @@ services:
       MSSQL_MEMORY_LIMIT_MB: "2048" # the default is 80% of the machine's memory
     volumes:
       - sqlserver-data:/var/opt/mssql
+    # Before CU12, SQL Server 2025 sometimes crashes on its first start and leaves this folder
+    # half written; every later start then crashes too. In memory, each start gets an empty one.
+    # https://github.com/microsoft/mssql-docker/issues/974
+    tmpfs:
+      - /var/opt/mssql/.system:exec,mode=1777
     healthcheck:
       test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -b -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' > /dev/null"]
       interval: 3s

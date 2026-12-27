@@ -129,6 +129,22 @@ public sealed class SimChangeApiTests(SqlServerFixture sqlServer, KafkaFixture k
     }
 
     [Fact]
+    public async Task A_request_does_not_wait_for_one_that_is_still_running_with_another_key()
+    {
+        await using var running = await OtherInstance.StartAsync(
+            _connectionString,
+            $"INSERT INTO idempotency_keys VALUES ('network-console', 'running-key', 'x', 0, '', '{{}}', SYSDATETIMEOFFSET(), DATEADD(day, 1, SYSDATETIMEOFFSET()))",
+            TestContext.Current.CancellationToken);
+
+        // The other transaction stays open: waiting for it would end in a lock timeout, not in 201.
+        using var first = await PostAsync("""{"msisdn":"+99999990001","reason":"SIM_SWAP"}""", "other-key");
+        using var retry = await PostAsync("""{"msisdn":"+99999990001","reason":"SIM_SWAP"}""", "other-key");
+
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        Assert.Equal("true", retry.Headers.GetValues("Idempotent-Replayed").Single());
+    }
+
+    [Fact]
     public async Task The_same_request_with_other_whitespace_or_property_order_is_a_retry()
     {
         using var first = await PostAsync("""{"msisdn":"+99999990001","reason":"SIM_SWAP"}""", "format-key");

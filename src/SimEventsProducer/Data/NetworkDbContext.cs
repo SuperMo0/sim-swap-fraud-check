@@ -9,7 +9,7 @@ namespace SimEventsProducer.Data;
 public sealed class NetworkDbContext(DbContextOptions<NetworkDbContext> options) : DbContext(options)
 {
     /// <summary>Dictionaries are stored as JSON text. Nothing queries inside them.</summary>
-    private static readonly ValueConverter<Dictionary<string, string>, string> Json = new(
+    private static readonly ValueConverter<Dictionary<string, string>, string> DictionaryAsJson = new(
         value => JsonSerializer.Serialize(value, JsonSerializerOptions.Default),
         json => JsonSerializer.Deserialize<Dictionary<string, string>>(json, JsonSerializerOptions.Default)!);
 
@@ -27,7 +27,7 @@ public sealed class NetworkDbContext(DbContextOptions<NetworkDbContext> options)
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        // Compare strings exactly, by code point: SQL Server's default collation ignores case.
+        // Compare strings by code point: SQL Server's default collation ignores case.
         modelBuilder.UseCollation("Latin1_General_100_BIN2");
 
         modelBuilder.Entity<Subscriber>(entity =>
@@ -50,7 +50,7 @@ public sealed class NetworkDbContext(DbContextOptions<NetworkDbContext> options)
             entity.Property(e => e.Topic).HasColumnName("topic").HasMaxLength(255);
             entity.Property(e => e.Key).HasColumnName("key").HasMaxLength(255);
             entity.Property(e => e.Payload).HasColumnName("payload");
-            entity.Property(e => e.TraceContext).HasColumnName("trace_context").HasConversion(Json, SameEntries);
+            entity.Property(e => e.TraceContext).HasColumnName("trace_context").HasConversion(DictionaryAsJson, SameEntries);
             entity.Property(e => e.CreatedAt).HasColumnName("created_at");
             entity.Property(e => e.PublishedAt).HasColumnName("published_at");
             entity.Property(e => e.ParkedAt).HasColumnName("parked_at");
@@ -70,7 +70,7 @@ public sealed class NetworkDbContext(DbContextOptions<NetworkDbContext> options)
             entity.Property(e => e.RequestHash).HasColumnName("request_hash").HasMaxLength(64);
             entity.Property(e => e.StatusCode).HasColumnName("status_code");
             entity.Property(e => e.ResponseBody).HasColumnName("response_body");
-            entity.Property(e => e.ResponseHeaders).HasColumnName("response_headers").HasConversion(Json, SameEntries);
+            entity.Property(e => e.ResponseHeaders).HasColumnName("response_headers").HasConversion(DictionaryAsJson, SameEntries);
             entity.Property(e => e.CreatedAt).HasColumnName("created_at");
             entity.Property(e => e.ExpiresAt).HasColumnName("expires_at");
             entity.HasIndex(e => e.ExpiresAt);

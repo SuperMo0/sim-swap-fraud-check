@@ -67,20 +67,24 @@ public sealed class IdempotencyKey(NetworkDbContext db, TimeProvider clock)
         int claimed;
         try
         {
-            // Insert first and take over an expired key second. Checking first would need a
-            // range lock, and that would make requests with other keys wait for this one.
+            // Take over the key if it has expired, or else insert it. The insert waits for a request
+            // that still runs with this key, and fails when that one commits. MERGE with HOLDLOCK
+            // would lock a range of keys and make requests with other keys wait too.
             claimed = await db.Database.ExecuteSqlAsync(
                 $$"""
-                BEGIN TRY
-                    INSERT INTO idempotency_keys (client_id, [key], request_hash, status_code, response_body, response_headers, created_at, expires_at)
-                    VALUES ({{clientId}}, {{key}}, {{requestHash}}, 0, '', '{}', {{now}}, {{now + Lifetime}});
-                END TRY
-                BEGIN CATCH
-                    IF ERROR_NUMBER() <> {{SqlErrors.DuplicateKey}} THROW;
-                    UPDATE idempotency_keys
-                    SET request_hash = {{requestHash}}, created_at = {{now}}, expires_at = {{now + Lifetime}}
-                    WHERE client_id = {{clientId}} AND [key] = {{key}} AND expires_at < {{now}};
-                END CATCH
+                UPDATE idempotency_keys
+                SET request_hash = {{requestHash}}, created_at = {{now}}, expires_at = {{now + Lifetime}}
+                WHERE client_id = {{clientId}} AND [key] = {{key}} AND expires_at < {{now}};
+                IF @@ROWCOUNT = 0
+                BEGIN
+                    BEGIN TRY
+                        INSERT INTO idempotency_keys (client_id, [key], request_hash, status_code, response_body, response_headers, created_at, expires_at)
+                        VALUES ({{clientId}}, {{key}}, {{requestHash}}, 0, '', '{}', {{now}}, {{now + Lifetime}});
+                    END TRY
+                    BEGIN CATCH
+                        IF ERROR_NUMBER() <> {{SqlErrors.DuplicateKey}} THROW;
+                    END CATCH
+                END
                 """,
                 cancellationToken);
         }

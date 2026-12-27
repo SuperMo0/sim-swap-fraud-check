@@ -11,12 +11,17 @@ Two setups are written out and tested:
 **These servers run the last Postgres version, commit `5733bb0`, not the newest `main`.**
 Since then the project uses SQL Server, which can't run on either server: Microsoft has no
 ARM image for it, and it needs 2 GB of memory for itself. The steps below check that commit
-out. A server that already runs `main` needs one command, so that a later `git pull` can't
+out. Run this once on a server that already runs `main`, so that a later `git pull` can't
 move it to SQL Server:
 
 ```bash
-cd sim-swap-fraud-check && git checkout 5733bb0
+cd sim-swap-fraud-check
+git fetch origin
+git checkout 5733bb0
 ```
+
+If that moved the server to a newer commit, build and start it again as in
+[Keep it up to date](#keep-it-up-to-date).
 
 CI runs that commit on an ARM machine on every pull request, with the 2 GB settings and
 its containers held to 1650 MiB with no swap, which is what a 2 GB server leaves free.
