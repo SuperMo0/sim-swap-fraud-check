@@ -50,7 +50,7 @@
     <PackageVersion Include="Microsoft.Extensions.Diagnostics.Testing" Version="11.1.0" />
     <PackageVersion Include="WireMock.Net.Minimal" Version="2.37.0" />
     <PackageVersion Include="JsonSchema.Net" Version="9.7.3" />
-    <PackageVersion Include="YamlDotNet" Version="18.1.1" />
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
     <!-- WireMock (via Handlebars.Net.Helpers.Humanizer) pulls Humanizer 2.x locales; JsonSchema.Net needs Humanizer.Core 3.x. -->
     <PackageVersion Include="Humanizer" Version="3.0.10" />
     <PackageVersion Include="Microsoft.Testing.Extensions.TrxReport" Version="2.5.3" />
