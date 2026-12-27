@@ -16,7 +16,7 @@ using Timestamp = Google.Protobuf.WellKnownTypes.Timestamp;
 namespace EndToEnd.Tests;
 
 /// <summary>Both hosts, started once for the class, joined by real Kafka.</summary>
-public sealed class Hosts(PostgresFixture postgres, KafkaFixture kafka) : IAsyncLifetime
+public sealed class Hosts(SqlServerFixture sqlServer, KafkaFixture kafka) : IAsyncLifetime
 {
     public ProducerHost Producer { get; private set; } = null!;
 
@@ -26,8 +26,8 @@ public sealed class Hosts(PostgresFixture postgres, KafkaFixture kafka) : IAsync
 
     public async ValueTask InitializeAsync()
     {
-        Producer = new ProducerHost(await postgres.CreateDatabaseAsync(), kafka);
-        Api = new SimSwapApiHost(await postgres.CreateDatabaseAsync(), kafka);
+        Producer = new ProducerHost(sqlServer.NewDatabase(), kafka);
+        Api = new SimSwapApiHost(sqlServer.NewDatabase(), kafka);
         _ = Producer.Server; // start both: migrations, topics, outbox relay, consumer
         _ = Api.Server;
     }
@@ -112,7 +112,7 @@ public sealed class EventPathTests(Hosts hosts) : IClassFixture<Hosts>, IDisposa
     }
 
     private static void AssertSameInstant(DateTimeOffset expected, DateTimeOffset? actual) =>
-        Assert.InRange((actual!.Value - expected).Duration(), TimeSpan.Zero, TimeSpan.FromMilliseconds(1)); // Postgres keeps microseconds
+        Assert.InRange((actual!.Value - expected).Duration(), TimeSpan.Zero, TimeSpan.FromMilliseconds(1));
 
     [Fact]
     public async Task A_change_recorded_at_the_operator_changes_what_the_CAMARA_API_answers()

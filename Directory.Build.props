@@ -10,7 +10,8 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <!-- Public API docs are not required on every member. -->
     <NoWarn>$(NoWarn);CS1591</NoWarn>
-    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Microsoft.Data.SqlClient refuses to connect in globalization-invariant mode. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
     <Deterministic>true</Deterministic>
     <!-- Reproducible restores: CI restores with locked mode against packages.lock.json. -->
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>

@@ -11,8 +11,7 @@
     <PackageVersion Include="Grpc.Tools" Version="2.86.0" />
   </ItemGroup>
   <ItemGroup Label="Data">
-    <PackageVersion Include="Npgsql" Version="11.0.0" />
-    <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="11.0.1" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.1" />
   </ItemGroup>
   <ItemGroup Label="ASP.NET Core">
@@ -29,10 +28,10 @@
     <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.22.0" />
     <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.22.0" />
     <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.22.0" />
-    <PackageVersion Include="Npgsql.OpenTelemetry" Version="11.0.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.SqlClient" Version="1.22.0" />
     <PackageVersion Include="Microsoft.Extensions.Compliance.Redaction" Version="11.1.0" />
     <PackageVersion Include="Microsoft.Extensions.Telemetry" Version="11.1.0" />
-    <PackageVersion Include="AspNetCore.HealthChecks.NpgSql" Version="9.0.0" />
+    <PackageVersion Include="AspNetCore.HealthChecks.SqlServer" Version="9.0.0" />
     <PackageVersion Include="AspNetCore.HealthChecks.Kafka" Version="9.0.0" />
   </ItemGroup>
   <ItemGroup Label="Pinned transitive packages (security fixes, one EF Core version)">
@@ -45,7 +44,7 @@
     <PackageVersion Include="xunit.v3.extensibility.core" Version="4.0.4" />
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.1" />
     <PackageVersion Include="Testcontainers.Kafka" Version="4.17.0" />
-    <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
+    <PackageVersion Include="Testcontainers.MsSql" Version="4.17.0" />
     <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.1.0" />
     <PackageVersion Include="Microsoft.Extensions.Diagnostics.Testing" Version="11.1.0" />
     <PackageVersion Include="WireMock.Net.Minimal" Version="2.37.0" />

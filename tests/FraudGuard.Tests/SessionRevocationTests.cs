@@ -10,14 +10,14 @@ using SimSwap.Testing;
 namespace FraudGuard.Tests;
 
 /// <summary>The SIM change consumer's handler, through the real host and database.</summary>
-public sealed class SessionRevocationTests(PostgresFixture postgres) : IAsyncLifetime
+public sealed class SessionRevocationTests(SqlServerFixture sqlServer) : IAsyncLifetime
 {
     private FraudGuardFactory _factory = null!;
     private HttpClient _browser = null!;
 
     public async ValueTask InitializeAsync()
     {
-        _factory = new FraudGuardFactory(await postgres.CreateDatabaseAsync(), new FakeTimeProvider(DateTimeOffset.UtcNow));
+        _factory = new FraudGuardFactory(sqlServer.NewDatabase(), new FakeTimeProvider(DateTimeOffset.UtcNow));
         _factory.OperatorAnswers(200, new { swapped = false });
         _browser = _factory.CreateBrowser();
         using var login = await _browser.PostAsJsonAsync("/api/v1/login",

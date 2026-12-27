@@ -24,8 +24,8 @@ builder.Services.AddSingleton(TimeProvider.System);
 
 var connectionString = builder.Configuration.GetConnectionString("FraudGuard")
     ?? throw new InvalidOperationException("ConnectionStrings:FraudGuard is not set.");
-builder.Services.AddDbContext<FraudGuardDbContext>(options => options.UseNpgsql(connectionString));
-builder.Services.AddHealthChecks().AddNpgSql(connectionString, name: "postgres", tags: [Extensions.ReadyTag]);
+builder.Services.AddDbContext<FraudGuardDbContext>(options => options.UseSqlServer(connectionString));
+builder.Services.AddHealthChecks().AddSqlServer(connectionString, name: "sqlserver", tags: [Extensions.ReadyTag]);
 builder.Services.AddScoped<IPasswordHasher<Account>, PasswordHasher<Account>>();
 builder.Services.AddScoped<LoginService>();
 

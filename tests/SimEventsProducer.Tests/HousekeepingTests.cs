@@ -9,7 +9,7 @@ using SimSwap.Testing;
 
 namespace SimEventsProducer.Tests;
 
-public sealed class HousekeepingTests(PostgresFixture postgres, KafkaFixture kafka)
+public sealed class HousekeepingTests(SqlServerFixture sqlServer, KafkaFixture kafka)
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 18, 12, 0, 0, TimeSpan.Zero);
 
@@ -17,7 +17,7 @@ public sealed class HousekeepingTests(PostgresFixture postgres, KafkaFixture kaf
     public async Task Deletes_published_rows_past_retention_and_expired_keys_only()
     {
         var clock = new FakeTimeProvider(Now);
-        await using var factory = new ProducerFactory(await postgres.CreateDatabaseAsync(), kafka, clock);
+        await using var factory = new ProducerFactory(sqlServer.NewDatabase(), kafka, clock);
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<NetworkDbContext>();

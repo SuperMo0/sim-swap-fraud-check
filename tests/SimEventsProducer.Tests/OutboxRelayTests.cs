@@ -3,10 +3,10 @@ using Confluent.Kafka;
 using Confluent.Kafka.SyncOverAsync;
 using Confluent.SchemaRegistry;
 using Confluent.SchemaRegistry.Serdes;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
-using Npgsql;
 using SimEventsProducer.Data;
 using SimEventsProducer.Network;
 using SimEventsProducer.Outbox;
@@ -16,8 +16,8 @@ using SimSwap.Testing;
 
 namespace SimEventsProducer.Tests;
 
-/// <summary>The outbox relay against real Postgres, Kafka and Schema Registry.</summary>
-public sealed class OutboxRelayTests(PostgresFixture postgres, KafkaFixture kafka) : IAsyncLifetime
+/// <summary>The outbox relay against real SQL Server, Kafka and Schema Registry.</summary>
+public sealed class OutboxRelayTests(SqlServerFixture sqlServer, KafkaFixture kafka) : IAsyncLifetime
 {
     private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero));
     private readonly string _number = $"+9999998{Random.Shared.Next(1000, 9999)}";
@@ -26,7 +26,7 @@ public sealed class OutboxRelayTests(PostgresFixture postgres, KafkaFixture kafk
 
     public async ValueTask InitializeAsync()
     {
-        _connectionString = await postgres.CreateDatabaseAsync();
+        _connectionString = sqlServer.NewDatabase();
         _factory = new ProducerFactory(_connectionString, kafka, _clock);
         _ = _factory.Server; // migrations, topic creation, schema compatibility
     }
@@ -136,9 +136,10 @@ public sealed class OutboxRelayTests(PostgresFixture postgres, KafkaFixture kafk
     public async Task Only_one_relay_publishes_at_a_time()
     {
         await ChangeAsync(ChangeReason.Activation);
-        await using var otherInstance = new NpgsqlConnection(_connectionString);
+        await using var otherInstance = new SqlConnection(_connectionString);
         await otherInstance.OpenAsync(TestContext.Current.CancellationToken);
-        await using (var takeLock = new NpgsqlCommand("SELECT pg_advisory_lock(7301001)", otherInstance))
+        await using (var takeLock = new SqlCommand(
+            "EXEC sp_getapplock @Resource = 'outbox-relay', @LockMode = 'Exclusive', @LockOwner = 'Session'", otherInstance))
         {
             await takeLock.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
         }

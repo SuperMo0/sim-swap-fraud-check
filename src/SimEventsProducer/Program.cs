@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using SimEventsProducer.Api;
 using SimEventsProducer.Data;
 using SimEventsProducer.Network;
@@ -15,10 +16,12 @@ builder.Services.AddSingleton(TimeProvider.System);
 
 var connectionString = builder.Configuration.GetConnectionString("Network")
     ?? throw new InvalidOperationException("ConnectionStrings:Network is not set.");
-// Dictionary columns (trace context, stored headers) are jsonb through System.Text.Json.
-builder.Services.AddDbContext<NetworkDbContext>(options =>
-    options.UseNpgsql(connectionString, npgsql => npgsql.ConfigureDataSource(source => source.EnableDynamicJson())));
-builder.Services.AddHealthChecks().AddNpgSql(connectionString, name: "postgres", tags: [Extensions.ReadyTag]);
+builder.Services.AddDbContext<NetworkDbContext>(options => options
+    .UseSqlServer(connectionString)
+    // EF Core would log the whole exception, and SQL Server's duplicate key message names the
+    // key: a phone number. The exception is still thrown, so the caller decides what to log.
+    .ConfigureWarnings(warnings => warnings.Ignore(CoreEventId.SaveChangesFailed)));
+builder.Services.AddHealthChecks().AddSqlServer(connectionString, name: "sqlserver", tags: [Extensions.ReadyTag]);
 builder.Services.AddScoped<SimChangeService>();
 builder.Services.AddScoped<IdempotencyKey>();
 

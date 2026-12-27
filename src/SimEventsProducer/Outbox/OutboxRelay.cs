@@ -13,10 +13,10 @@ namespace SimEventsProducer.Outbox;
 
 /// <summary>
 /// Publishes outbox rows to Kafka in insertion order, then marks them published.
-/// One relay is active at a time across all instances (a Postgres advisory
-/// lock), so events for one number cannot overtake each other. If the process
-/// dies after publishing and before marking, the row is published again;
-/// consumers drop the duplicate by event id.
+/// One relay is active at a time across all instances (a SQL Server
+/// application lock), so events for one number cannot overtake each other. If
+/// the process dies after publishing and before marking, the row is published
+/// again; consumers drop the duplicate by event id.
 /// </summary>
 public sealed partial class OutboxRelay(
     IServiceScopeFactory scopes,
@@ -26,8 +26,8 @@ public sealed partial class OutboxRelay(
     TimeProvider clock,
     ILogger<OutboxRelay> logger) : BackgroundService
 {
-    /// <summary>Advisory lock id for "the outbox relay". Any constant shared by all instances.</summary>
-    internal const long RelayLockId = 7_301_001;
+    /// <summary>Application lock name for "the outbox relay", shared by all instances on this database.</summary>
+    internal const string RelayLock = "outbox-relay";
 
     /// <summary>Bounds how long one publish, and so the relay's transaction and lock, can take.</summary>
     private const int MessageTimeoutMs = 30_000;
@@ -91,10 +91,15 @@ public sealed partial class OutboxRelay(
         var db = scope.ServiceProvider.GetRequiredService<NetworkDbContext>();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
-        var leader = await db.Database
-            .SqlQuery<bool>($"SELECT pg_try_advisory_xact_lock({RelayLockId}) AS \"Value\"")
-            .SingleAsync(cancellationToken);
-        if (!leader)
+        // 0 or more: this transaction holds the lock until it ends. Less: another one does.
+        var lockResult = await db.Database
+            .SqlQuery<int>($"""
+                DECLARE @result int;
+                EXEC @result = sp_getapplock @Resource = {RelayLock}, @LockMode = 'Exclusive', @LockTimeout = 0;
+                SELECT @result AS [Value];
+                """)
+            .ToListAsync(cancellationToken);
+        if (lockResult.Single() < 0)
         {
             return PassResult.Idle; // another instance is relaying
         }

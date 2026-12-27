@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 using SimEventsProducer.Data;
 
 namespace SimEventsProducer.Api;
@@ -60,23 +60,31 @@ public sealed class IdempotencyKey(NetworkDbContext db, TimeProvider clock)
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         // A retry that arrives while the first request runs waits on the row
-        // lock; past this timeout it gets 409 instead of hanging.
-        await db.Database.ExecuteSqlRawAsync("SET LOCAL lock_timeout = '2s'", cancellationToken);
+        // lock; past this timeout it gets 409 instead of hanging. The setting ends
+        // with this use of the connection: the pool resets it for the next one.
+        await db.Database.ExecuteSqlRawAsync("SET LOCK_TIMEOUT 2000", cancellationToken);
 
         int claimed;
         try
         {
+            // Insert first and take over an expired key second. Checking first would need a
+            // range lock, and that would make requests with other keys wait for this one.
             claimed = await db.Database.ExecuteSqlAsync(
                 $$"""
-                INSERT INTO idempotency_keys (client_id, key, request_hash, status_code, response_body, response_headers, created_at, expires_at)
-                VALUES ({{clientId}}, {{key}}, {{requestHash}}, 0, '', '{}'::jsonb, {{now}}, {{now + Lifetime}})
-                ON CONFLICT (client_id, key) DO UPDATE
-                    SET request_hash = EXCLUDED.request_hash, created_at = EXCLUDED.created_at, expires_at = EXCLUDED.expires_at
-                    WHERE idempotency_keys.expires_at < {{now}}
+                BEGIN TRY
+                    INSERT INTO idempotency_keys (client_id, [key], request_hash, status_code, response_body, response_headers, created_at, expires_at)
+                    VALUES ({{clientId}}, {{key}}, {{requestHash}}, 0, '', '{}', {{now}}, {{now + Lifetime}});
+                END TRY
+                BEGIN CATCH
+                    IF ERROR_NUMBER() <> {{SqlErrors.DuplicateKey}} THROW;
+                    UPDATE idempotency_keys
+                    SET request_hash = {{requestHash}}, created_at = {{now}}, expires_at = {{now + Lifetime}}
+                    WHERE client_id = {{clientId}} AND [key] = {{key}} AND expires_at < {{now}};
+                END CATCH
                 """,
                 cancellationToken);
         }
-        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.LockNotAvailable)
+        catch (SqlException e) when (e.Number == SqlErrors.LockTimeout)
         {
             return Problems.IdempotencyKeyInUse.ToResult();
         }

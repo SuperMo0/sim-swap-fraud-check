@@ -26,9 +26,9 @@ builder.Services.AddOptions<SimSwapOptions>()
 // Store, built from consumed events.
 var connectionString = builder.Configuration.GetConnectionString("SimSwap")
     ?? throw new InvalidOperationException("ConnectionStrings:SimSwap is not set.");
-builder.Services.AddDbContext<SimSwapDbContext>(options => options.UseNpgsql(connectionString));
+builder.Services.AddDbContext<SimSwapDbContext>(options => options.UseSqlServer(connectionString));
 builder.Services.AddScoped<SimSwapStore>();
-builder.Services.AddHealthChecks().AddNpgSql(connectionString, name: "postgres", tags: [Extensions.ReadyTag]);
+builder.Services.AddHealthChecks().AddSqlServer(connectionString, name: "sqlserver", tags: [Extensions.ReadyTag]);
 
 builder.AddKafka();
 builder.AddKafkaConsumer<SimChanged, SimChangedHandler>();

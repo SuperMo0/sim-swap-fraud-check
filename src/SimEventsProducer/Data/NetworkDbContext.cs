@@ -1,10 +1,24 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace SimEventsProducer.Data;
 
 /// <summary>The simulated network's own state, its outbox and its idempotency records, in one database.</summary>
 public sealed class NetworkDbContext(DbContextOptions<NetworkDbContext> options) : DbContext(options)
 {
+    /// <summary>Dictionaries are stored as JSON text. Nothing queries inside them.</summary>
+    private static readonly ValueConverter<Dictionary<string, string>, string> Json = new(
+        value => JsonSerializer.Serialize(value, JsonSerializerOptions.Default),
+        json => JsonSerializer.Deserialize<Dictionary<string, string>>(json, JsonSerializerOptions.Default)!);
+
+    /// <summary>Lets EF Core notice a change inside a dictionary, not only a new one.</summary>
+    private static readonly ValueComparer<Dictionary<string, string>> SameEntries = new(
+        (a, b) => ReferenceEquals(a, b) || (a != null && b != null && a.Count == b.Count && !a.Except(b).Any()),
+        value => value.Count,
+        value => new Dictionary<string, string>(value));
+
     public DbSet<Subscriber> Subscribers => Set<Subscriber>();
 
     public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();
@@ -13,6 +27,9 @@ public sealed class NetworkDbContext(DbContextOptions<NetworkDbContext> options)
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        // Compare strings exactly, by code point: SQL Server's default collation ignores case.
+        modelBuilder.UseCollation("Latin1_General_100_BIN2");
+
         modelBuilder.Entity<Subscriber>(entity =>
         {
             entity.ToTable("subscribers");
@@ -27,13 +44,13 @@ public sealed class NetworkDbContext(DbContextOptions<NetworkDbContext> options)
         {
             entity.ToTable("outbox");
             entity.HasKey(e => e.Id);
-            entity.Property(e => e.Id).HasColumnName("id").UseIdentityAlwaysColumn();
+            entity.Property(e => e.Id).HasColumnName("id").UseIdentityColumn();
             entity.Property(e => e.EventId).HasColumnName("event_id");
             entity.HasIndex(e => e.EventId).IsUnique();
             entity.Property(e => e.Topic).HasColumnName("topic").HasMaxLength(255);
             entity.Property(e => e.Key).HasColumnName("key").HasMaxLength(255);
             entity.Property(e => e.Payload).HasColumnName("payload");
-            entity.Property(e => e.TraceContext).HasColumnName("trace_context").HasColumnType("jsonb");
+            entity.Property(e => e.TraceContext).HasColumnName("trace_context").HasConversion(Json, SameEntries);
             entity.Property(e => e.CreatedAt).HasColumnName("created_at");
             entity.Property(e => e.PublishedAt).HasColumnName("published_at");
             entity.Property(e => e.ParkedAt).HasColumnName("parked_at");
@@ -46,13 +63,14 @@ public sealed class NetworkDbContext(DbContextOptions<NetworkDbContext> options)
         modelBuilder.Entity<IdempotencyRecord>(entity =>
         {
             entity.ToTable("idempotency_keys");
-            entity.HasKey(e => new { e.ClientId, e.Key });
+            // Not clustered: two 255-character columns pass the 900-byte limit of a clustered key.
+            entity.HasKey(e => new { e.ClientId, e.Key }).IsClustered(false);
             entity.Property(e => e.ClientId).HasColumnName("client_id").HasMaxLength(255);
             entity.Property(e => e.Key).HasColumnName("key").HasMaxLength(255);
             entity.Property(e => e.RequestHash).HasColumnName("request_hash").HasMaxLength(64);
             entity.Property(e => e.StatusCode).HasColumnName("status_code");
             entity.Property(e => e.ResponseBody).HasColumnName("response_body");
-            entity.Property(e => e.ResponseHeaders).HasColumnName("response_headers").HasColumnType("jsonb");
+            entity.Property(e => e.ResponseHeaders).HasColumnName("response_headers").HasConversion(Json, SameEntries);
             entity.Property(e => e.CreatedAt).HasColumnName("created_at");
             entity.Property(e => e.ExpiresAt).HasColumnName("expires_at");
             entity.HasIndex(e => e.ExpiresAt);

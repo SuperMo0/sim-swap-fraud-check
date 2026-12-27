@@ -26,8 +26,14 @@ public sealed partial class SimChangedHandler(
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
+        // UPDLOCK and HOLDLOCK keep the "not there yet" answer true until the commit, so two
+        // deliveries of one event at the same moment cannot both record it.
         var firstTime = await db.Database.ExecuteSqlAsync(
-            $"INSERT INTO processed_events (event_id, processed_at) VALUES ({change.EventId}, {now}) ON CONFLICT (event_id) DO NOTHING",
+            $"""
+            INSERT INTO processed_events (event_id, processed_at)
+            SELECT {change.EventId}, {now}
+            WHERE NOT EXISTS (SELECT 1 FROM processed_events WITH (UPDLOCK, HOLDLOCK) WHERE event_id = {change.EventId})
+            """,
             cancellationToken);
         if (firstTime == 0)
         {
@@ -37,14 +43,18 @@ public sealed partial class SimChangedHandler(
 
         var applied = await db.Database.ExecuteSqlAsync(
             $"""
-            INSERT INTO sim_cards (msisdn, current_sim_id, latest_sim_change, last_event_id, updated_at)
-            VALUES ({change.Msisdn}, {change.NewSimId}, {change.OccurredAt}, {change.EventId}, {now})
-            ON CONFLICT (msisdn) DO UPDATE SET
-                current_sim_id = EXCLUDED.current_sim_id,
-                latest_sim_change = EXCLUDED.latest_sim_change,
-                last_event_id = EXCLUDED.last_event_id,
-                updated_at = EXCLUDED.updated_at
-            WHERE sim_cards.latest_sim_change < EXCLUDED.latest_sim_change
+            MERGE sim_cards WITH (HOLDLOCK) AS stored
+            USING (VALUES ({change.Msisdn}, {change.NewSimId}, {change.OccurredAt}, {change.EventId}, {now}))
+                AS incoming (msisdn, current_sim_id, latest_sim_change, last_event_id, updated_at)
+            ON stored.msisdn = incoming.msisdn
+            WHEN MATCHED AND stored.latest_sim_change < incoming.latest_sim_change THEN UPDATE SET
+                current_sim_id = incoming.current_sim_id,
+                latest_sim_change = incoming.latest_sim_change,
+                last_event_id = incoming.last_event_id,
+                updated_at = incoming.updated_at
+            WHEN NOT MATCHED THEN
+                INSERT (msisdn, current_sim_id, latest_sim_change, last_event_id, updated_at)
+                VALUES (incoming.msisdn, incoming.current_sim_id, incoming.latest_sim_change, incoming.last_event_id, incoming.updated_at);
             """,
             cancellationToken);
 

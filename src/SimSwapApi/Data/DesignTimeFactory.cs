@@ -7,5 +7,5 @@ namespace SimSwapApi.Data;
 internal sealed class DesignTimeFactory : IDesignTimeDbContextFactory<SimSwapDbContext>
 {
     public SimSwapDbContext CreateDbContext(string[] args) =>
-        new(new DbContextOptionsBuilder<SimSwapDbContext>().UseNpgsql("Host=localhost;Database=design_time").Options);
+        new(new DbContextOptionsBuilder<SimSwapDbContext>().UseSqlServer("Server=localhost;Database=design_time").Options);
 }

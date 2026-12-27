@@ -7,14 +7,14 @@ using SimSwap.Testing;
 namespace FraudGuard.Tests;
 
 /// <summary>Sign-in over HTTP, against a real database and a fake operator over real HTTP.</summary>
-public sealed class LoginTests(PostgresFixture postgres) : IAsyncLifetime
+public sealed class LoginTests(SqlServerFixture sqlServer) : IAsyncLifetime
 {
     private FraudGuardFactory _factory = null!;
     private HttpClient _browser = null!;
 
     public async ValueTask InitializeAsync()
     {
-        _factory = new FraudGuardFactory(await postgres.CreateDatabaseAsync());
+        _factory = new FraudGuardFactory(sqlServer.NewDatabase());
         _browser = _factory.CreateBrowser();
     }
 

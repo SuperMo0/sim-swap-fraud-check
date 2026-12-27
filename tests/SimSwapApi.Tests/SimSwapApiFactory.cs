@@ -12,7 +12,7 @@ using SimSwapApi.Events;
 namespace SimSwapApi.Tests;
 
 /// <summary>
-/// The real SimSwapApi host on a real Postgres database, with a fake clock and
+/// The real SimSwapApi host on a real SQL Server database, with a fake clock and
 /// test-signed tokens. Kafka workers are off unless a broker is given.
 /// </summary>
 public sealed class SimSwapApiFactory(
