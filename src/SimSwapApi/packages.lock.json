@@ -4,9 +4,9 @@
     "net11.0": {
       "Asp.Versioning.Http": {
         "type": "Direct",
-        "requested": "[10.2.3, )",
-        "resolved": "10.2.3",
-        "contentHash": "tx/OIyp39OP2uM57MHn8GqRSCi7+XYFU3/KqcPeiqt8rQE+oiK4bRcMXZvShtiS+SbtifqXy4zg6vr5+LPubNQ==",
+        "requested": "[10.2.4, )",
+        "resolved": "10.2.4",
+        "contentHash": "GLeqjVEzXKUW2gVQ8wwOgWwSDgEMaXg2uQFlMJ8F7tHbEe+Yks6GsXHn1KQlTFssfzkIqnt71Hkh++repKSpZA==",
         "dependencies": {
           "Asp.Versioning.Abstractions": "10.2.1"
         }
